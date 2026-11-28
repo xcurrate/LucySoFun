@@ -77,7 +77,8 @@ const setup = ({ settings = makeSettings(), tier = 'premium', channels, deps = {
         responseTimeoutMs: 500,
         retryDelayMs: 10,
         editCheckDelayMs: 5,
-        firstReactionDelayMs: 5,
+        reactionDelayMinMs: 5,
+        reactionDelayMaxMs: 5,
         ...deps
     });
     return { manager, state, sent };
@@ -153,8 +154,8 @@ test('Blackjack handles a Lucy edit after hit and then stands', async () => {
     }
 });
 
-test('Blackjack delays the first reaction but reacts immediately afterwards', async () => {
-    const { manager } = setup({ deps: { firstReactionDelayMs: 80 } });
+test('Blackjack delays every reaction before reacting', async () => {
+    const { manager } = setup({ deps: { reactionDelayMinMs: 80, reactionDelayMaxMs: 80 } });
     try {
         await manager.start({ delayMs: 0 });
         const { msg, reactions } = makeMessage({ id: 'bj-delay', playerTotal: 15, dealer: 9 });
@@ -165,10 +166,38 @@ test('Blackjack delays the first reaction but reacts immediately afterwards', as
         assert.deepEqual(reactions, [HIT_EMOJI]);
 
         const updated = makeMessage({ id: 'bj-delay', playerTotal: 19, dealer: 9 });
-        const startedAt = Date.now();
-        assert.equal(await manager.handle(updated.msg), 'stand');
-        assert.ok(Date.now() - startedAt < 60);
+        const second = manager.handle(updated.msg);
+        await new Promise(resolve => setTimeout(resolve, 20));
+        assert.deepEqual(updated.reactions, []);
+        assert.equal(await second, 'stand');
         assert.deepEqual(updated.reactions, [STAND_EMOJI]);
+    } finally {
+        manager.stop();
+    }
+});
+
+test('Blackjack skips a duplicate poll candidate and processes the updated message', async () => {
+    let messages = new Map();
+    const channel = { messages: { fetch: async () => messages } };
+    const { manager } = setup({ channels: new Map([['chan-1', channel]]) });
+    try {
+        await manager.start({ delayMs: 0 });
+        const first = makeMessage({ id: 'bj-dup', playerTotal: 15, dealer: 9 });
+        assert.equal(await manager.handle(first.msg), 'hit');
+        assert.deepEqual(first.reactions, [HIT_EMOJI]);
+
+        const duplicate = makeMessage({ id: 'bj-dup', playerTotal: 15, dealer: 9 });
+        duplicate.msg.editedTimestamp = Date.now();
+        const updated = makeMessage({ id: 'bj-updated', playerTotal: 19, dealer: 9 });
+        updated.msg.editedTimestamp = Date.now() - 1000;
+        messages = new Map([
+            [duplicate.msg.id, duplicate.msg],
+            [updated.msg.id, updated.msg]
+        ]);
+
+        await waitUntil(() => updated.reactions.length > 0);
+        assert.deepEqual(updated.reactions, [STAND_EMOJI]);
+        assert.deepEqual(duplicate.reactions, []);
     } finally {
         manager.stop();
     }
