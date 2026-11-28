@@ -10,6 +10,7 @@ const {
     STAND_EMOJI,
     normalizeBlackjackSettings,
     parseBlackjackMessage,
+    isBlackjackResult,
     decideAction
 } = createBlackjackManager;
 
@@ -45,6 +46,14 @@ const makeMessage = ({
         react: async (emoji) => { reactions.push(emoji); }
     };
     return { msg, reactions };
+};
+
+const waitUntil = async (predicate, timeoutMs = 1000) => {
+    const startedAt = Date.now();
+    while (!predicate()) {
+        if (Date.now() - startedAt > timeoutMs) break;
+        await new Promise(resolve => setTimeout(resolve, 5));
+    }
 };
 
 const setup = ({ settings = makeSettings(), tier = 'premium', channels } = {}) => {
@@ -148,7 +157,7 @@ test('Blackjack polls the channel for an edited Lucy message after lbj', async (
     const { manager } = setup({ channels: new Map([['chan-1', channel]]) });
     try {
         await manager.start({ delayMs: 0 });
-        await new Promise(resolve => setTimeout(resolve, 30));
+        await waitUntil(() => reactions.length > 0);
         assert.deepEqual(reactions, [HIT_EMOJI]);
     } finally {
         manager.stop();
@@ -180,19 +189,94 @@ test('Blackjack accepts a resumed game message even when its original message is
     }
 });
 
-test('Blackjack recognizes a Lucy result message without a hand', async () => {
-    const { manager } = setup();
+test('Blackjack recognizes win/lose/draw in a Lucy result footer', () => {
+    const result = {
+        content: '',
+        embeds: [{ footer: { text: 'Kamu menang 250,000!' } }]
+    };
+    assert.equal(isBlackjackResult(result), true);
+    assert.equal(isBlackjackResult({ embeds: [{ footer: { text: 'Kamu kalah' } }] }), true);
+    assert.equal(isBlackjackResult({ content: 'Seri!' }), true);
+    assert.equal(isBlackjackResult({ content: 'Blackjack sedang dimulai' }), false);
+});
+
+test('Blackjack result message closes the game and allows the next lbj', async () => {
+    const { manager, sent } = setup();
     try {
         await manager.start({ delayMs: 0 });
         const result = {
             id: 'bj-result',
             channel: { id: 'chan-1' },
             author: { id: CONSTANTS.LUCY_BOT_ID },
-            content: 'Kamu menang 250,000!',
+            content: '',
+            embeds: [{ footer: { text: 'Kamu menang 250,000!' } }],
+            react: async () => { throw new Error('result should not be reacted to'); }
+        };
+        assert.equal(await manager.handle(result), 'result');
+        await waitUntil(() => sent.length === 2);
+        assert.equal(sent.length, 2);
+        assert.equal(sent[1].command, 'lbj 1000');
+    } finally {
+        manager.stop();
+    }
+});
+
+test('Blackjack waits for the result after stand before the next lbj', async () => {
+    const { manager, sent } = setup();
+    try {
+        await manager.start({ delayMs: 0 });
+        const { msg } = makeMessage({ playerTotal: 18, dealer: 10 });
+        assert.equal(await manager.handle(msg), 'stand');
+        await new Promise(resolve => setTimeout(resolve, 20));
+        assert.equal(sent.length, 1);
+
+        const result = {
+            id: 'bj-result-after-stand',
+            channel: { id: 'chan-1' },
+            author: { id: CONSTANTS.LUCY_BOT_ID },
+            content: 'Kamu menang!',
             embeds: [],
             react: async () => { throw new Error('result should not be reacted to'); }
         };
         assert.equal(await manager.handle(result), 'result');
+        await waitUntil(() => sent.length === 2);
+        assert.equal(sent.length, 2);
+    } finally {
+        manager.stop();
+    }
+});
+
+test('Blackjack treats an edited result message with old cards as finished', async () => {
+    const { manager, sent } = setup();
+    try {
+        await manager.start({ delayMs: 0 });
+        const { msg, reactions } = makeMessage({ id: 'bj-result-edit', playerTotal: 18, dealer: 10 });
+        msg.embeds[0].footer = { text: 'Kamu kalah' };
+        assert.equal(await manager.handle(msg), 'result');
+        assert.deepEqual(reactions, []);
+        await waitUntil(() => sent.length === 2);
+        assert.equal(sent.length, 2);
+    } finally {
+        manager.stop();
+    }
+});
+
+test('Blackjack polling recognizes a result edit and starts the next game', async () => {
+    const result = {
+        id: 'bj-result-poll',
+        channel: { id: 'chan-1' },
+        author: { id: CONSTANTS.LUCY_BOT_ID },
+        content: 'Seri!',
+        embeds: [],
+        react: async () => { throw new Error('result should not be reacted to'); }
+    };
+    const channel = { messages: { fetch: async () => new Map([[result.id, result]]) } };
+    const { manager, sent } = setup({ channels: new Map([['chan-1', channel]]) });
+    try {
+        await manager.start({ delayMs: 0 });
+        result.editedTimestamp = Date.now();
+        await waitUntil(() => sent.length === 2);
+        assert.equal(sent.length, 2);
     } finally {
         manager.stop();
     }

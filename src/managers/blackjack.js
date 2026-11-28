@@ -43,7 +43,7 @@ const collectMessageText = (msg) => {
         parts.push(embed.author?.name || '', embed.title || '', embed.description || '', embed.footer?.text || '');
         for (const field of embed.fields || []) parts.push(field.name || '', field.value || '');
     }
-    return removeInvisibleChars(parts.join('\n'));
+    return removeInvisibleChars(parts.join(' '));
 };
 
 // Pesan Blackjack Lucy menaruh total kartu di nama field, mis. `Dealer [9+?]`
@@ -75,6 +75,18 @@ const parseBlackjackMessage = (msg) => {
     return { text, dealerUp, players };
 };
 
+// Menang/kalah/seri adalah penanda game Blackjack selesai. Pesan hasil bisa
+// berupa pesan baru maupun hasil edit dari pesan game yang sama. Field kartu
+// tidak ikut dibaca agar isi kartu tidak dianggap sebagai hasil.
+const collectResultText = (msg) => {
+    const parts = [msg?.content || ''];
+    for (const embed of msg?.embeds || []) {
+        parts.push(embed.title || '', embed.description || '', embed.footer?.text || '');
+    }
+    return removeInvisibleChars(parts.join(' '));
+};
+const isBlackjackResult = (msg) => /\b(menang|kalah|seri)\b/i.test(collectResultText(msg));
+
 // Hanya tersedia 👊 (hit) dan 🛑 (stand). Strategi dasar sederhana tanpa split/double.
 const decideAction = (playerTotal, dealerUp) => {
     const total = Number(playerTotal);
@@ -95,10 +107,12 @@ const createBlackjackManager = (state, configManager, commandSender, deps = {}) 
     const responseTimeoutMs = Number.isFinite(Number(deps.responseTimeoutMs)) ? Number(deps.responseTimeoutMs) : RESPONSE_TIMEOUT_MS;
     const retryDelayMs = Number.isFinite(Number(deps.retryDelayMs)) ? Number(deps.retryDelayMs) : RETRY_DELAY_MS;
     const editCheckDelayMs = Number.isFinite(Number(deps.editCheckDelayMs)) ? Number(deps.editCheckDelayMs) : EDIT_CHECK_DELAY_MS;
+    const editCheckMaxAttempts = Math.max(1, Math.min(120, Math.ceil(responseTimeoutMs / Math.max(1, editCheckDelayMs))));
 
     let timer = null;
     let responseTimer = null;
     let editCheckTimer = null;
+    let editCheckAttempts = 0;
     let running = false;
     let current = null;
 
@@ -205,7 +219,7 @@ const createBlackjackManager = (state, configManager, commandSender, deps = {}) 
 
         const candidates = [...(messages?.values?.() || [])]
             .filter(item => String(item?.author?.id || '') === CONSTANTS.LUCY_BOT_ID)
-            .filter(item => !!parseBlackjackMessage(item))
+            .filter(item => isBlackjackResult(item) || !!parseBlackjackMessage(item))
             .sort((a, b) => (Number(b.editedTimestamp || b.createdTimestamp || 0)) - (Number(a.editedTimestamp || a.createdTimestamp || 0)));
 
         const startedAt = Number(current.startedAt) || 0;
@@ -213,18 +227,31 @@ const createBlackjackManager = (state, configManager, commandSender, deps = {}) 
             if (current.messageId && item.id === current.messageId) return true;
             const editedAt = Number(item.editedTimestamp) || 0;
             const createdAt = Number(item.createdTimestamp) || 0;
-            return !startedAt || editedAt >= startedAt - 2000 || createdAt >= startedAt - 2000;
+            if (!startedAt) return true;
+            // Pesan hasil harus benar-benar baru; pesan kartu boleh sedikit
+            // mendahului startedAt karena perbedaan jam server/lokal.
+            if (isBlackjackResult(item)) return editedAt >= startedAt || createdAt >= startedAt;
+            return editedAt >= startedAt - 2000 || createdAt >= startedAt - 2000;
         });
         if (!fresh) return 'ignored';
         return handle(fresh);
     };
 
-    const scheduleEditCheck = () => {
+    const scheduleEditCheck = ({ reset = false } = {}) => {
         clearEditCheck();
-        if (!running || !current) return;
-        editCheckTimer = setTimeout(() => {
+        if (reset) editCheckAttempts = 0;
+        if (!running || !current || editCheckAttempts >= editCheckMaxAttempts) return;
+        editCheckAttempts += 1;
+        editCheckTimer = setTimeout(async () => {
             editCheckTimer = null;
-            checkEditedMessage().catch(error => log.warn(`${prefix()}cek pesan edit gagal: ${error.message || error}`));
+            if (!running || !current) return;
+            try {
+                const outcome = await checkEditedMessage();
+                if (outcome === 'ignored' && running && current) scheduleEditCheck();
+            } catch (error) {
+                log.warn(`${prefix()}cek pesan edit gagal: ${error.message || error}`);
+                if (running && current) scheduleEditCheck();
+            }
         }, Math.max(0, editCheckDelayMs));
     };
 
@@ -253,7 +280,7 @@ const createBlackjackManager = (state, configManager, commandSender, deps = {}) 
             return false;
         }
         armResponseTimer();
-        scheduleEditCheck();
+        scheduleEditCheck({ reset: true });
         return true;
     };
 
@@ -266,13 +293,20 @@ const createBlackjackManager = (state, configManager, commandSender, deps = {}) 
         if (channelId !== value.channelId) return 'ignored';
         if (String(msg?.author?.id || '') !== CONSTANTS.LUCY_BOT_ID) return 'ignored';
 
+        // Hasil game harus dicek lebih dulu: Lucy dapat mengedit pesan game yang
+        // masih berisi kartu, jadi field lama tidak boleh memicu reaksi lagi.
+        if (isBlackjackResult(msg)) {
+            finish('result');
+            return 'result';
+        }
+
         // Jangan memfilter berdasarkan createdTimestamp: Lucy bisa melanjutkan
         // game lama dengan mengedit pesan yang sudah ada (footer "melanjutkan
         // permainan sebelumnya"), jadi pesan itu tetap valid untuk game aktif.
         const game = parseBlackjackMessage(msg);
         if (!game) {
             const text = collectMessageText(msg).toLowerCase();
-            if (/(kamu|anda)\s+(menang|kalah)|\bseri\b|\bbust\b|\bmelampaui\b|blackjack\s*[!!]/.test(text)) {
+            if (/\bbust\b|\bmelampaui\b|blackjack\s*[!!]/.test(text)) {
                 finish('result');
                 return 'result';
             }
@@ -292,8 +326,9 @@ const createBlackjackManager = (state, configManager, commandSender, deps = {}) 
 
         const action = decideAction(player.total, game.dealerUp);
         if (action === 'bust') {
-            log.warn(`${prefix()}total ${player.total} bust; tunggu cooldown.`);
-            finish('bust');
+            log.warn(`${prefix()}total ${player.total} bust; menunggu hasil Lucy.`);
+            armResponseTimer();
+            scheduleEditCheck({ reset: true });
             return 'bust';
         }
 
@@ -313,12 +348,10 @@ const createBlackjackManager = (state, configManager, commandSender, deps = {}) 
         }
 
         log.info(`${prefix()}total ${player.total}${Number.isFinite(game.dealerUp) ? ` vs dealer ${game.dealerUp}` : ''} → ${emoji} ${action}.`);
-        if (action === 'stand') {
-            finish('stand');
-        } else {
-            armResponseTimer();
-            scheduleEditCheck();
-        }
+        // Stand/hit/bust belum tentu selesai; tunggu pesan hasil (menang/kalah/seri)
+        // sebelum mengirim lbj berikutnya.
+        armResponseTimer();
+        scheduleEditCheck({ reset: true });
         return action;
     };
 
@@ -351,5 +384,6 @@ createBlackjackManager.HIT_EMOJI = HIT_EMOJI;
 createBlackjackManager.STAND_EMOJI = STAND_EMOJI;
 createBlackjackManager.normalizeBlackjackSettings = normalizeBlackjackSettings;
 createBlackjackManager.parseBlackjackMessage = parseBlackjackMessage;
+createBlackjackManager.isBlackjackResult = isBlackjackResult;
 createBlackjackManager.decideAction = decideAction;
 module.exports = createBlackjackManager;
