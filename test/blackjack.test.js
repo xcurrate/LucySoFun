@@ -315,6 +315,21 @@ test('Blackjack treats an edited result message with old cards as finished', asy
     }
 });
 
+test('Blackjack finishes a bust hand without waiting for another result', async () => {
+    const { manager, sent } = setup();
+    try {
+        await manager.start({ delayMs: 0 });
+        const { msg, reactions } = makeMessage({ id: 'bj-bust-hand', playerTotal: 15, dealer: 10 });
+        msg.embeds[0].fields[1].name = 'nnneozen `[BUST]`';
+        assert.equal(await manager.handle(msg), 'bust');
+        assert.deepEqual(reactions, []);
+        await waitUntil(() => sent.length === 2, 100);
+        assert.equal(sent.length, 2);
+    } finally {
+        manager.stop();
+    }
+});
+
 test('Blackjack treats "Kalian berdua bust" on an edited game as finished', async () => {
     const { manager, sent } = setup();
     try {

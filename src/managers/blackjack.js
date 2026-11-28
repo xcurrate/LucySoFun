@@ -339,9 +339,10 @@ const createBlackjackManager = (state, configManager, commandSender, deps = {}) 
 
         const action = decideAction(player.total, game.dealerUp);
         if (action === 'bust') {
-            log.warn(`${prefix()}total ${player.total} bust; menunggu hasil Lucy.`);
-            armResponseTimer();
-            scheduleEditCheck({ reset: true });
+            // Bust sudah terminal; jangan menunggu pesan hasil yang mungkin tidak
+            // datang (mis. field hanya berubah menjadi `[BUST]`).
+            log.warn(`${prefix()}total ${player.total} bust; game selesai.`);
+            finish('bust');
             return 'bust';
         }
 
