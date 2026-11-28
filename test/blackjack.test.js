@@ -4,6 +4,7 @@ const CONSTANTS = require('../src/constants');
 const createBlackjackManager = require('../src/managers/blackjack');
 const createConfigManager = require('../src/dashboard/services/configManager');
 const createSettingsTabs = require('../src/dashboard/ui/settingsTabs');
+const logger = require('../logger');
 
 const {
     HIT_EMOJI,
@@ -278,6 +279,45 @@ test('Blackjack polling recognizes a result edit and starts the next game', asyn
         await waitUntil(() => sent.length === 2);
         assert.equal(sent.length, 2);
     } finally {
+        manager.stop();
+    }
+});
+
+test('Blackjack does not crash when the result arrives during an edit check', async () => {
+    const warnings = [];
+    const originalWarn = logger.warn;
+    let releaseFetch;
+    let fetchStarted = false;
+    const gate = new Promise(resolve => { releaseFetch = resolve; });
+    const channel = {
+        messages: {
+            fetch: async () => {
+                fetchStarted = true;
+                await gate;
+                return new Map();
+            }
+        }
+    };
+    const { manager, sent } = setup({ channels: new Map([['chan-1', channel]]) });
+    logger.warn = message => warnings.push(String(message));
+    try {
+        await manager.start({ delayMs: 0 });
+        await waitUntil(() => fetchStarted);
+        const result = {
+            id: 'bj-result-race',
+            channel: { id: 'chan-1' },
+            author: { id: CONSTANTS.LUCY_BOT_ID },
+            content: 'Kamu menang!',
+            embeds: [],
+            react: async () => { throw new Error('result should not be reacted to'); }
+        };
+        assert.equal(await manager.handle(result), 'result');
+        releaseFetch();
+        await waitUntil(() => sent.length === 2);
+        assert.equal(sent.length, 2);
+        assert.equal(warnings.some(message => message.includes('cek pesan edit gagal')), false);
+    } finally {
+        logger.warn = originalWarn;
         manager.stop();
     }
 });

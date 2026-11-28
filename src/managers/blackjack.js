@@ -204,6 +204,7 @@ const createBlackjackManager = (state, configManager, commandSender, deps = {}) 
     // edit yang tidak ter-cache / tidak memicu event tetap terbaca.
     const checkEditedMessage = async () => {
         if (!running || !current) return 'ignored';
+        const game = current;
         const value = settings();
         if (!canRun(value)) return 'ignored';
         const channel = state.client?.channels?.cache?.get?.(value.channelId);
@@ -217,14 +218,17 @@ const createBlackjackManager = (state, configManager, commandSender, deps = {}) 
             return 'ignored';
         }
 
+        // Game bisa selesai (current menjadi null) saat fetch masih berjalan.
+        if (!running || !current || current !== game) return 'ignored';
+
         const candidates = [...(messages?.values?.() || [])]
             .filter(item => String(item?.author?.id || '') === CONSTANTS.LUCY_BOT_ID)
             .filter(item => isBlackjackResult(item) || !!parseBlackjackMessage(item))
             .sort((a, b) => (Number(b.editedTimestamp || b.createdTimestamp || 0)) - (Number(a.editedTimestamp || a.createdTimestamp || 0)));
 
-        const startedAt = Number(current.startedAt) || 0;
+        const startedAt = Number(game.startedAt) || 0;
         const fresh = candidates.find(item => {
-            if (current.messageId && item.id === current.messageId) return true;
+            if (game.messageId && item.id === game.messageId) return true;
             const editedAt = Number(item.editedTimestamp) || 0;
             const createdAt = Number(item.createdTimestamp) || 0;
             if (!startedAt) return true;
