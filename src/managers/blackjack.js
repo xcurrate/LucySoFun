@@ -7,6 +7,7 @@ const STAND_EMOJI = '🛑';
 const INITIAL_DELAY_MS = 3000;
 const RESPONSE_TIMEOUT_MS = 45000;
 const RETRY_DELAY_MS = 15000;
+const EDIT_CHECK_DELAY_MS = 1000;
 
 const toNonNegativeInt = (value, fallback = 0) => {
     const num = Number(value);
@@ -93,9 +94,11 @@ const createBlackjackManager = (state, configManager, commandSender, deps = {}) 
     const initialDelayMs = Number.isFinite(Number(deps.initialDelayMs)) ? Number(deps.initialDelayMs) : INITIAL_DELAY_MS;
     const responseTimeoutMs = Number.isFinite(Number(deps.responseTimeoutMs)) ? Number(deps.responseTimeoutMs) : RESPONSE_TIMEOUT_MS;
     const retryDelayMs = Number.isFinite(Number(deps.retryDelayMs)) ? Number(deps.retryDelayMs) : RETRY_DELAY_MS;
+    const editCheckDelayMs = Number.isFinite(Number(deps.editCheckDelayMs)) ? Number(deps.editCheckDelayMs) : EDIT_CHECK_DELAY_MS;
 
     let timer = null;
     let responseTimer = null;
+    let editCheckTimer = null;
     let running = false;
     let current = null;
 
@@ -121,6 +124,11 @@ const createBlackjackManager = (state, configManager, commandSender, deps = {}) 
         responseTimer = null;
     };
 
+    const clearEditCheck = () => {
+        if (editCheckTimer) clearTimeout(editCheckTimer);
+        editCheckTimer = null;
+    };
+
     const clearTimer = () => {
         if (timer) clearTimeout(timer);
         timer = null;
@@ -132,6 +140,7 @@ const createBlackjackManager = (state, configManager, commandSender, deps = {}) 
         running = false;
         clearTimer();
         clearResponseTimer();
+        clearEditCheck();
         current = null;
         if (wasRunning) log.info(`${prefix()}dihentikan.`);
     };
@@ -156,6 +165,7 @@ const createBlackjackManager = (state, configManager, commandSender, deps = {}) 
 
     const finish = (reason) => {
         clearResponseTimer();
+        clearEditCheck();
         current = null;
         if (!running) return;
         const value = settings();
@@ -173,6 +183,49 @@ const createBlackjackManager = (state, configManager, commandSender, deps = {}) 
             log.warn(`${prefix()}tidak ada update dari Lucy; lanjut ke game berikutnya.`);
             finish('timeout');
         }, Math.max(1000, responseTimeoutMs));
+    };
+
+    // Lucy mengedit pesan game yang sudah ada (bukan selalu mengirim pesan baru).
+    // Selain event messageUpdate, cek ulang channel ~1 detik setelah command agar
+    // edit yang tidak ter-cache / tidak memicu event tetap terbaca.
+    const checkEditedMessage = async () => {
+        if (!running || !current) return 'ignored';
+        const value = settings();
+        if (!canRun(value)) return 'ignored';
+        const channel = state.client?.channels?.cache?.get?.(value.channelId);
+        if (!channel?.messages?.fetch) return 'ignored';
+
+        let messages;
+        try {
+            messages = await channel.messages.fetch({ limit: 10 });
+        } catch (error) {
+            log.warn(`${prefix()}gagal memeriksa pesan edit: ${error.message || error}`);
+            return 'ignored';
+        }
+
+        const candidates = [...(messages?.values?.() || [])]
+            .filter(item => String(item?.author?.id || '') === CONSTANTS.LUCY_BOT_ID)
+            .filter(item => !!parseBlackjackMessage(item))
+            .sort((a, b) => (Number(b.editedTimestamp || b.createdTimestamp || 0)) - (Number(a.editedTimestamp || a.createdTimestamp || 0)));
+
+        const startedAt = Number(current.startedAt) || 0;
+        const fresh = candidates.find(item => {
+            if (current.messageId && item.id === current.messageId) return true;
+            const editedAt = Number(item.editedTimestamp) || 0;
+            const createdAt = Number(item.createdTimestamp) || 0;
+            return !startedAt || editedAt >= startedAt - 2000 || createdAt >= startedAt - 2000;
+        });
+        if (!fresh) return 'ignored';
+        return handle(fresh);
+    };
+
+    const scheduleEditCheck = () => {
+        clearEditCheck();
+        if (!running || !current) return;
+        editCheckTimer = setTimeout(() => {
+            editCheckTimer = null;
+            checkEditedMessage().catch(error => log.warn(`${prefix()}cek pesan edit gagal: ${error.message || error}`));
+        }, Math.max(0, editCheckDelayMs));
     };
 
     const play = async () => {
@@ -200,6 +253,7 @@ const createBlackjackManager = (state, configManager, commandSender, deps = {}) 
             return false;
         }
         armResponseTimer();
+        scheduleEditCheck();
         return true;
     };
 
@@ -247,6 +301,7 @@ const createBlackjackManager = (state, configManager, commandSender, deps = {}) 
         const key = `${msg.id}:${player.total}:${action}:${player.value}`;
         if (current.lastKey === key) return 'ignored';
         current.lastKey = key;
+        clearEditCheck();
 
         const emoji = action === 'stand' ? STAND_EMOJI : HIT_EMOJI;
         try {
@@ -262,6 +317,7 @@ const createBlackjackManager = (state, configManager, commandSender, deps = {}) 
             finish('stand');
         } else {
             armResponseTimer();
+            scheduleEditCheck();
         }
         return action;
     };

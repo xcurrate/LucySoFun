@@ -47,13 +47,14 @@ const makeMessage = ({
     return { msg, reactions };
 };
 
-const setup = ({ settings = makeSettings(), tier = 'premium' } = {}) => {
+const setup = ({ settings = makeSettings(), tier = 'premium', channels } = {}) => {
     const sent = [];
     const state = {
         client: { user: { id: 'self-1', username: 'nnneozen', tag: 'nnneozen#0001' } },
         config: { accountTier: tier, settings: { blackjack: settings } },
         accountUsername: 'nnneozen'
     };
+    if (channels) state.client.channels = { cache: channels };
     const configManager = { getBlackjackSettings: () => settings };
     const commandSender = {
         send: async (command, type, channelId) => {
@@ -64,7 +65,8 @@ const setup = ({ settings = makeSettings(), tier = 'premium' } = {}) => {
     const manager = createBlackjackManager(state, configManager, commandSender, {
         initialDelayMs: 0,
         responseTimeoutMs: 500,
-        retryDelayMs: 10
+        retryDelayMs: 10,
+        editCheckDelayMs: 5
     });
     return { manager, state, sent };
 };
@@ -134,6 +136,20 @@ test('Blackjack handles a Lucy edit after hit and then stands', async () => {
         const updated = makeMessage({ id: 'bj-1', playerTotal: 19, dealer: 9 });
         assert.equal(await manager.handle(updated.msg), 'stand');
         assert.deepEqual(reactions.concat(updated.reactions), [HIT_EMOJI, STAND_EMOJI]);
+    } finally {
+        manager.stop();
+    }
+});
+
+test('Blackjack polls the channel for an edited Lucy message after lbj', async () => {
+    const { msg, reactions } = makeMessage({ id: 'bj-edit', playerTotal: 15, dealer: 9, createdTimestamp: Date.now() - 60000 });
+    msg.editedTimestamp = Date.now();
+    const channel = { messages: { fetch: async () => new Map([[msg.id, msg]]) } };
+    const { manager } = setup({ channels: new Map([['chan-1', channel]]) });
+    try {
+        await manager.start({ delayMs: 0 });
+        await new Promise(resolve => setTimeout(resolve, 30));
+        assert.deepEqual(reactions, [HIT_EMOJI]);
     } finally {
         manager.stop();
     }
