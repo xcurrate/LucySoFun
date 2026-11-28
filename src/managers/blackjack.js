@@ -8,6 +8,7 @@ const INITIAL_DELAY_MS = 3000;
 const RESPONSE_TIMEOUT_MS = 45000;
 const RETRY_DELAY_MS = 15000;
 const EDIT_CHECK_DELAY_MS = 1000;
+const FIRST_REACTION_DELAY_MS = 1000;
 
 const toNonNegativeInt = (value, fallback = 0) => {
     const num = Number(value);
@@ -85,7 +86,7 @@ const collectResultText = (msg) => {
     }
     return removeInvisibleChars(parts.join(' '));
 };
-const isBlackjackResult = (msg) => /\b(menang|kalah|seri)\b/i.test(collectResultText(msg));
+const isBlackjackResult = (msg) => /\b(menang|kalah|seri|bust|melampaui)\b/i.test(collectResultText(msg));
 
 // Hanya tersedia 👊 (hit) dan 🛑 (stand). Strategi dasar sederhana tanpa split/double.
 const decideAction = (playerTotal, dealerUp) => {
@@ -107,6 +108,7 @@ const createBlackjackManager = (state, configManager, commandSender, deps = {}) 
     const responseTimeoutMs = Number.isFinite(Number(deps.responseTimeoutMs)) ? Number(deps.responseTimeoutMs) : RESPONSE_TIMEOUT_MS;
     const retryDelayMs = Number.isFinite(Number(deps.retryDelayMs)) ? Number(deps.retryDelayMs) : RETRY_DELAY_MS;
     const editCheckDelayMs = Number.isFinite(Number(deps.editCheckDelayMs)) ? Number(deps.editCheckDelayMs) : EDIT_CHECK_DELAY_MS;
+    const firstReactionDelayMs = Number.isFinite(Number(deps.firstReactionDelayMs)) ? Number(deps.firstReactionDelayMs) : FIRST_REACTION_DELAY_MS;
     const editCheckMaxAttempts = Math.max(1, Math.min(120, Math.ceil(responseTimeoutMs / Math.max(1, editCheckDelayMs))));
 
     let timer = null;
@@ -269,7 +271,7 @@ const createBlackjackManager = (state, configManager, commandSender, deps = {}) 
         }
 
         const command = commandFor(value);
-        current = { messageId: null, startedAt: Date.now(), lastKey: '' };
+        current = { messageId: null, startedAt: Date.now(), lastKey: '', firstReactionDone: false };
         log.info(`${prefix()}kirim ${command} ke channel ${value.channelId}.`);
         let sent = false;
         try {
@@ -341,6 +343,23 @@ const createBlackjackManager = (state, configManager, commandSender, deps = {}) 
         if (current.lastKey === key) return 'ignored';
         current.lastKey = key;
         clearEditCheck();
+
+        // Reaksi pertama menunggu ~1 detik sejak pesan Lucy muncul agar tidak
+        // mendahului animasi/pesan. Reaksi berikutnya langsung.
+        if (!current.firstReactionDone) {
+            current.firstReactionDone = true;
+            const session = current;
+            const messageAt = Math.max(Number(msg.editedTimestamp) || 0, Number(msg.createdTimestamp) || 0);
+            const startedAt = Number(current.startedAt) || 0;
+            // Pesan lama/resume tanpa timestamp baru dihitung muncul sekarang.
+            const appearedAt = messageAt && messageAt >= startedAt - 2000 ? messageAt : Date.now();
+            const elapsed = Math.max(0, Date.now() - appearedAt);
+            const wait = Math.max(0, firstReactionDelayMs - elapsed);
+            if (wait > 0) {
+                await sleep(wait);
+                if (!running || !current || current !== session) return 'ignored';
+            }
+        }
 
         const emoji = action === 'stand' ? STAND_EMOJI : HIT_EMOJI;
         try {

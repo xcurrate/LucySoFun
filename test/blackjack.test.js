@@ -57,7 +57,7 @@ const waitUntil = async (predicate, timeoutMs = 1000) => {
     }
 };
 
-const setup = ({ settings = makeSettings(), tier = 'premium', channels } = {}) => {
+const setup = ({ settings = makeSettings(), tier = 'premium', channels, deps = {} } = {}) => {
     const sent = [];
     const state = {
         client: { user: { id: 'self-1', username: 'nnneozen', tag: 'nnneozen#0001' } },
@@ -76,7 +76,9 @@ const setup = ({ settings = makeSettings(), tier = 'premium', channels } = {}) =
         initialDelayMs: 0,
         responseTimeoutMs: 500,
         retryDelayMs: 10,
-        editCheckDelayMs: 5
+        editCheckDelayMs: 5,
+        firstReactionDelayMs: 5,
+        ...deps
     });
     return { manager, state, sent };
 };
@@ -151,6 +153,27 @@ test('Blackjack handles a Lucy edit after hit and then stands', async () => {
     }
 });
 
+test('Blackjack delays the first reaction but reacts immediately afterwards', async () => {
+    const { manager } = setup({ deps: { firstReactionDelayMs: 80 } });
+    try {
+        await manager.start({ delayMs: 0 });
+        const { msg, reactions } = makeMessage({ id: 'bj-delay', playerTotal: 15, dealer: 9 });
+        const first = manager.handle(msg);
+        await new Promise(resolve => setTimeout(resolve, 20));
+        assert.deepEqual(reactions, []);
+        assert.equal(await first, 'hit');
+        assert.deepEqual(reactions, [HIT_EMOJI]);
+
+        const updated = makeMessage({ id: 'bj-delay', playerTotal: 19, dealer: 9 });
+        const startedAt = Date.now();
+        assert.equal(await manager.handle(updated.msg), 'stand');
+        assert.ok(Date.now() - startedAt < 60);
+        assert.deepEqual(updated.reactions, [STAND_EMOJI]);
+    } finally {
+        manager.stop();
+    }
+});
+
 test('Blackjack polls the channel for an edited Lucy message after lbj', async () => {
     const { msg, reactions } = makeMessage({ id: 'bj-edit', playerTotal: 15, dealer: 9, createdTimestamp: Date.now() - 60000 });
     msg.editedTimestamp = Date.now();
@@ -198,6 +221,7 @@ test('Blackjack recognizes win/lose/draw in a Lucy result footer', () => {
     assert.equal(isBlackjackResult(result), true);
     assert.equal(isBlackjackResult({ embeds: [{ footer: { text: 'Kamu kalah' } }] }), true);
     assert.equal(isBlackjackResult({ content: 'Seri!' }), true);
+    assert.equal(isBlackjackResult({ content: '🎲 ~ Kalian berdua bust!' }), true);
     assert.equal(isBlackjackResult({ content: 'Blackjack sedang dimulai' }), false);
 });
 
@@ -253,6 +277,21 @@ test('Blackjack treats an edited result message with old cards as finished', asy
         await manager.start({ delayMs: 0 });
         const { msg, reactions } = makeMessage({ id: 'bj-result-edit', playerTotal: 18, dealer: 10 });
         msg.embeds[0].footer = { text: 'Kamu kalah' };
+        assert.equal(await manager.handle(msg), 'result');
+        assert.deepEqual(reactions, []);
+        await waitUntil(() => sent.length === 2);
+        assert.equal(sent.length, 2);
+    } finally {
+        manager.stop();
+    }
+});
+
+test('Blackjack treats "Kalian berdua bust" on an edited game as finished', async () => {
+    const { manager, sent } = setup();
+    try {
+        await manager.start({ delayMs: 0 });
+        const { msg, reactions } = makeMessage({ id: 'bj-both-bust', playerTotal: 22, dealer: 10 });
+        msg.content = '🎲 ~ Kalian berdua bust!';
         assert.equal(await manager.handle(msg), 'result');
         assert.deepEqual(reactions, []);
         await waitUntil(() => sent.length === 2);
