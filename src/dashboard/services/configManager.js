@@ -5,6 +5,7 @@ const { normalizeSettings: normalizeHuntbot2Settings } = require('../../managers
 const { normalizeMonsterCatcherSettings } = require('../../managers/monsterCatcher');
 const { normalizeDailySettings } = require('../../managers/daily');
 const { normalizeCookieSettings } = require('../../managers/cookie');
+const { normalizeBlackjackSettings } = require('../../managers/blackjack');
 const { normalizeSendCount } = require('../../utils');
 const { normalizeOtherCommands, normalizeFixedCommands, setSlotEnabled } = require('../../managers/commandSlots');
 module.exports = function createConfigManager({ configPath, fileService, CONSTANTS }) {
@@ -72,6 +73,7 @@ module.exports = function createConfigManager({ configPath, fileService, CONSTAN
         config.settings.monsterCatcher = normalizeMonsterCatcherSettings(config.settings.monsterCatcher);
         config.settings.daily = normalizeDailySettings(config.settings.daily);
         config.settings.cookie = normalizeCookieSettings(config.settings.cookie);
+        config.settings.blackjack = normalizeBlackjackSettings(config.settings.blackjack);
         config.settings.rest = normalizeRestSettings(config.settings.rest);
         config.settings.adventure = config.settings.adventure || { enabled: false, channelId: '' };
         delete config.settings.adventure.guildId;
@@ -256,6 +258,25 @@ module.exports = function createConfigManager({ configPath, fileService, CONSTAN
             targetId: String(body.cookieTargetId || '').trim(),
             ping: cookiePingMode ? cookiePingMode === 'ping' : config.settings.cookie?.ping === true,
             command: String(body.cookieCommand || '').trim() || 'lucy rep'
+        });
+
+        // Blackjack: nominal, channel, dan cooldown. Field yang tidak dikirim
+        // (mis. START ALL dari control panel) tidak boleh mengosongkan config.
+        const previousBlackjack = config.settings.blackjack || {};
+        config.settings.blackjack = normalizeBlackjackSettings({
+            ...previousBlackjack,
+            enabled: hasField('blackjackEnabled') ? this.toBool(body.blackjackEnabled) : previousBlackjack.enabled,
+            channelId: hasField('blackjackChannelId')
+                ? String(body.blackjackChannelId || '').trim()
+                : previousBlackjack.channelId,
+            amount: hasField('blackjackAmount') ? body.blackjackAmount : previousBlackjack.amount,
+            cooldownMinMs: hasField('blackjackCooldownMin')
+                ? this.toInt(body.blackjackCooldownMin, Math.floor((previousBlackjack.cooldownMinMs || 0) / 1000)) * 1000
+                : previousBlackjack.cooldownMinMs,
+            cooldownMaxMs: hasField('blackjackCooldownMax')
+                ? this.toInt(body.blackjackCooldownMax, Math.floor((previousBlackjack.cooldownMaxMs || 0) / 1000)) * 1000
+                : previousBlackjack.cooldownMaxMs,
+            premiumOnly: previousBlackjack.premiumOnly !== false
         });
 
         return config;

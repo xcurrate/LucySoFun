@@ -589,12 +589,51 @@ ${renderRestSettings(config.settings?.rest)}
         `;
     }
 
+    function renderMoneySettings({ config = {}, blackjack } = {}) {
+        blackjack = blackjack || config?.settings?.blackjack || {};
+        const isRegular = String(config?.accountTier || '').toLowerCase() === 'regular';
+        const disabled = isRegular ? 'disabled' : '';
+        const cooldownMinSec = Math.floor((blackjack.cooldownMinMs ?? 60000) / 1000);
+        const cooldownMaxSec = Math.floor((blackjack.cooldownMaxMs ?? 120000) / 1000);
+        return `
+                    <div id="tab-money-blackjack" class="tab-content">
+                        <div class="category-heading">
+                            <div>
+                                <span class="section-label">Money</span>
+                                <h3>🃏 Blackjack</h3>
+                            </div>
+                        </div>
+                        <div class="input-hint">Bot mengirim <code>lbj &lt;jumlah&gt;</code> ke channel, lalu menjawab pesan Blackjack Lucy dengan <strong>👊</strong> (hit) atau <strong>🛑</strong> (stand). Fitur ini khusus <strong>tier Premium</strong>.</div>
+                        ${isRegular ? '<div class="input-hint">🔒 Akun Reguler tidak dapat mengaktifkan Blackjack.</div>' : ''}
+                        <div class="card">
+                            <label>🃏 BLACKJACK</label>
+                            <div class="toggle-row">
+                                <span>Enable Blackjack</span>
+                                <input type="checkbox" name="blackjackEnabled" ${blackjack.enabled ? 'checked' : ''} ${disabled}>
+                            </div>
+                            <label>Channel ID</label>
+                            <input type="text" name="blackjackChannelId" value="${escapeHtml(blackjack.channelId || '')}" placeholder="Discord Channel ID" ${disabled}>
+                            <label>Jumlah Taruhan</label>
+                            <input type="text" name="blackjackAmount" value="${escapeHtml(blackjack.amount || '1000')}" placeholder="1000 atau all" ${disabled}>
+                            <div class="input-hint">Isi angka (contoh <code>250000</code>) untuk <code>lbj 250000</code>, atau <code>all</code> untuk <code>lbj all</code>.</div>
+                            <label>Cooldown Min / Max (detik)</label>
+                            <div class="row">
+                                <div class="col"><input type="number" min="0" name="blackjackCooldownMin" value="${cooldownMinSec}" placeholder="60" ${disabled}></div>
+                                <div class="col"><input type="number" min="0" name="blackjackCooldownMax" value="${cooldownMaxSec}" placeholder="120" ${disabled}></div>
+                            </div>
+                            <div class="input-hint">Jeda acak antar game setelah game selesai. Cooldown 0 = langsung game berikutnya.</div>
+                        </div>
+                    </div>
+                `;
+    }
+
     function renderSettingsTabs(context) {
         // Tab "Main" berisi kartu berbeda per halaman: Menu Utama (Multi Account)
         // di control panel, Profil Akun (Custom Commands) di halaman profil.
         const mainTabLabel = context?.config?.viewingProfileId ? '👤 Profil Akun' : '🏠 Menu Utama';
         // Custom Commands & Command Tetap hanya relevan di halaman profil akun.
         const isProfilePage = !!context?.config?.viewingProfileId;
+        const isRegularTier = String(context?.config?.accountTier || '').toLowerCase() === 'regular';
         // Badge mengikuti mockup: jumlah Custom Commands terisi, "ON" untuk fitur
         // yang aktif. Semua dihitung dari config, tidak ada angka hardcode.
         const customCount = (context?.config?.otherCommands || [])
@@ -633,6 +672,9 @@ ${commandsMenuGroup}
                             <button type="button" class="settings-menu-item" data-menu-label="Lucy Daily" onclick="switchTab(event, 'tab-daily')">🗓️ Lucy Daily${badge(onBadge(context?.config?.settings?.daily))}</button>
                             <button type="button" class="settings-menu-item" data-menu-label="Send Cookie" onclick="switchTab(event, 'tab-daily')">🍪 Send Cookie${badge(onBadge(context?.config?.settings?.cookie))}</button>
                         </div>
+                        <div class="settings-menu-group"><span>Money</span>
+                            <button type="button" class="settings-menu-item" data-menu-label="Blackjack" onclick="switchTab(event, 'tab-money-blackjack')">🃏 Blackjack${badge(onBadge(context?.config?.settings?.blackjack))}${isRegularTier ? ' <span class="badge">🔒 Premium</span>' : ''}</button>
+                        </div>
                         <div class="settings-menu-group"><span>Sistem</span>
                             <button type="button" class="settings-menu-item" data-menu-label="Istirahat" onclick="switchTab(event, 'tab-rest')">😴 Istirahat</button>
                             <button type="button" class="settings-menu-item" data-menu-label="Debug Pesan" onclick="switchTab(event, 'tab-message-debug')">🔎 Debug Pesan</button>
@@ -644,9 +686,10 @@ ${commandsMenuGroup}
                         ${isProfilePage ? renderFixedCommandCard(context) : ''}
                         ${renderAdvancedSettings(context)}
                         ${renderLucySettings(context)}
+                        ${renderMoneySettings(context)}
                     </div>
         `;
     }
 
-    return { renderMainSettings, renderAdvancedSettings, renderLucySettings, renderLucyCommandCards, renderFixedCommandCard, renderMultiAccountCard, renderSettingsTabs };
+    return { renderMainSettings, renderAdvancedSettings, renderLucySettings, renderLucyCommandCards, renderFixedCommandCard, renderMultiAccountCard, renderMoneySettings, renderSettingsTabs };
 };

@@ -1,0 +1,260 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const CONSTANTS = require('../src/constants');
+const createBlackjackManager = require('../src/managers/blackjack');
+const createConfigManager = require('../src/dashboard/services/configManager');
+const createSettingsTabs = require('../src/dashboard/ui/settingsTabs');
+
+const {
+    HIT_EMOJI,
+    STAND_EMOJI,
+    normalizeBlackjackSettings,
+    parseBlackjackMessage,
+    decideAction
+} = createBlackjackManager;
+
+const makeSettings = (overrides = {}) => normalizeBlackjackSettings({
+    enabled: true,
+    channelId: 'chan-1',
+    amount: '1000',
+    cooldownMinMs: 0,
+    cooldownMaxMs: 0,
+    ...overrides
+});
+
+const makeMessage = ({
+    id = 'bj-1',
+    playerTotal = 15,
+    dealer = 9,
+    playerName = 'nnneozen',
+    createdTimestamp = Date.now()
+} = {}) => {
+    const reactions = [];
+    const msg = {
+        id,
+        channel: { id: 'chan-1' },
+        author: { id: CONSTANTS.LUCY_BOT_ID, username: 'Lucy' },
+        createdTimestamp,
+        embeds: [{
+            author: { name: `${playerName}, kamu bertaruh 250,000 untuk bermain blackjack` },
+            fields: [
+                { name: `Dealer \`[${dealer}+?]\``, value: '<:card:1> <:card:2>' },
+                { name: `${playerName} \`[${playerTotal}]\``, value: '<:card:3> <:card:4>' }
+            ]
+        }],
+        react: async (emoji) => { reactions.push(emoji); }
+    };
+    return { msg, reactions };
+};
+
+const setup = ({ settings = makeSettings(), tier = 'premium' } = {}) => {
+    const sent = [];
+    const state = {
+        client: { user: { id: 'self-1', username: 'nnneozen', tag: 'nnneozen#0001' } },
+        config: { accountTier: tier, settings: { blackjack: settings } },
+        accountUsername: 'nnneozen'
+    };
+    const configManager = { getBlackjackSettings: () => settings };
+    const commandSender = {
+        send: async (command, type, channelId) => {
+            sent.push({ command, type, channelId });
+            return true;
+        }
+    };
+    const manager = createBlackjackManager(state, configManager, commandSender, {
+        initialDelayMs: 0,
+        responseTimeoutMs: 500,
+        retryDelayMs: 10
+    });
+    return { manager, state, sent };
+};
+
+test('Blackjack parses player total and dealer up-card from Lucy embed', () => {
+    const { msg } = makeMessage({ playerTotal: 15, dealer: 9 });
+    const parsed = parseBlackjackMessage(msg);
+    assert.equal(parsed.dealerUp, 9);
+    assert.equal(parsed.players[0].total, 15);
+    assert.match(parsed.players[0].name, /^nnneozen/);
+});
+
+test('Blackjack strategy uses 👊 under 17 and 🛑 at 17+', () => {
+    assert.equal(decideAction(15, 9), 'hit');
+    assert.equal(decideAction(16, 6), 'stand');
+    assert.equal(decideAction(12, 6), 'stand');
+    assert.equal(decideAction(12, 3), 'hit');
+    assert.equal(decideAction(12, 7), 'hit');
+    assert.equal(decideAction(17, 10), 'stand');
+    assert.equal(decideAction(22, 10), 'bust');
+});
+
+test('Blackjack sends lbj <amount> then reacts 👊 for a low hand', async () => {
+    const { manager, sent } = setup();
+    try {
+        assert.equal(await manager.start({ delayMs: 0 }), true);
+        assert.deepEqual(sent, [{ command: 'lbj 1000', type: 'Blackjack', channelId: 'chan-1' }]);
+
+        const { msg, reactions } = makeMessage({ playerTotal: 15, dealer: 9 });
+        assert.equal(await manager.handle(msg), 'hit');
+        assert.deepEqual(reactions, [HIT_EMOJI]);
+    } finally {
+        manager.stop();
+    }
+});
+
+test('Blackjack sends lbj all when configured', async () => {
+    const { manager, sent } = setup({ settings: makeSettings({ amount: 'all' }) });
+    try {
+        assert.equal(await manager.start({ delayMs: 0 }), true);
+        assert.deepEqual(sent, [{ command: 'lbj all', type: 'Blackjack', channelId: 'chan-1' }]);
+    } finally {
+        manager.stop();
+    }
+});
+
+test('Blackjack reacts 🛑 for a strong hand and does not react twice to the same state', async () => {
+    const { manager } = setup();
+    try {
+        await manager.start({ delayMs: 0 });
+        const { msg, reactions } = makeMessage({ playerTotal: 18, dealer: 10 });
+        assert.equal(await manager.handle(msg), 'stand');
+        assert.deepEqual(reactions, [STAND_EMOJI]);
+        assert.equal(await manager.handle(msg), 'ignored');
+        assert.deepEqual(reactions, [STAND_EMOJI]);
+    } finally {
+        manager.stop();
+    }
+});
+
+test('Blackjack handles a Lucy edit after hit and then stands', async () => {
+    const { manager } = setup();
+    try {
+        await manager.start({ delayMs: 0 });
+        const { msg, reactions } = makeMessage({ playerTotal: 15, dealer: 9 });
+        assert.equal(await manager.handle(msg), 'hit');
+        const updated = makeMessage({ id: 'bj-1', playerTotal: 19, dealer: 9 });
+        assert.equal(await manager.handle(updated.msg), 'stand');
+        assert.deepEqual(reactions.concat(updated.reactions), [HIT_EMOJI, STAND_EMOJI]);
+    } finally {
+        manager.stop();
+    }
+});
+
+test('Blackjack ignores messages without a Lucy blackjack hand', async () => {
+    const { manager } = setup();
+    try {
+        await manager.start({ delayMs: 0 });
+        const { msg, reactions } = makeMessage();
+        const normal = { ...msg, embeds: [{ description: 'pesan biasa' }] };
+        assert.equal(await manager.handle(normal), 'ignored');
+        assert.deepEqual(reactions, []);
+    } finally {
+        manager.stop();
+    }
+});
+
+test('Blackjack accepts a resumed game message even when its original message is older', async () => {
+    const { manager } = setup();
+    try {
+        await manager.start({ delayMs: 0 });
+        const { msg, reactions } = makeMessage({ playerTotal: 15, dealer: 9, createdTimestamp: Date.now() - 60000 });
+        assert.equal(await manager.handle(msg), 'hit');
+        assert.deepEqual(reactions, [HIT_EMOJI]);
+    } finally {
+        manager.stop();
+    }
+});
+
+test('Blackjack recognizes a Lucy result message without a hand', async () => {
+    const { manager } = setup();
+    try {
+        await manager.start({ delayMs: 0 });
+        const result = {
+            id: 'bj-result',
+            channel: { id: 'chan-1' },
+            author: { id: CONSTANTS.LUCY_BOT_ID },
+            content: 'Kamu menang 250,000!',
+            embeds: [],
+            react: async () => { throw new Error('result should not be reacted to'); }
+        };
+        assert.equal(await manager.handle(result), 'result');
+    } finally {
+        manager.stop();
+    }
+});
+
+test('Blackjack does not start for a Regular tier account', async () => {
+    const { manager, sent } = setup({ tier: 'regular' });
+    assert.equal(await manager.start({ delayMs: 0 }), false);
+    assert.deepEqual(sent, []);
+    manager.stop();
+});
+
+test('Blackjack does not start without a channel', async () => {
+    const { manager, sent } = setup({ settings: makeSettings({ channelId: '' }) });
+    assert.equal(await manager.start({ delayMs: 0 }), false);
+    assert.deepEqual(sent, []);
+    manager.stop();
+});
+
+test('Blackjack settings normalize amount and cooldown range', () => {
+    const settings = normalizeBlackjackSettings({
+        enabled: true,
+        channelId: ' 123 ',
+        amount: '250,000',
+        cooldownMinMs: 90000,
+        cooldownMaxMs: 30000
+    });
+    assert.equal(settings.channelId, '123');
+    assert.equal(settings.amount, '250000');
+    assert.equal(settings.cooldownMinMs, 30000);
+    assert.equal(settings.cooldownMaxMs, 90000);
+    assert.equal(settings.premiumOnly, true);
+});
+
+test('dashboard renders the Money/Blackjack tab with its config values', () => {
+    const tabs = createSettingsTabs({ escapeHtml: value => String(value) });
+    const html = tabs.renderMoneySettings({
+        config: {
+            settings: {
+                blackjack: {
+                    enabled: true,
+                    channelId: 'chan-bj',
+                    amount: 'all',
+                    cooldownMinMs: 30000,
+                    cooldownMaxMs: 60000
+                }
+            }
+        }
+    });
+    assert.match(html, /id="tab-money-blackjack"/);
+    assert.match(html, /name="blackjackChannelId" value="chan-bj"/);
+    assert.match(html, /name="blackjackAmount" value="all"/);
+    assert.match(html, /name="blackjackCooldownMin" value="30"/);
+    assert.match(html, /name="blackjackCooldownMax" value="60"/);
+});
+
+test('dashboard save persists Blackjack config and preserves it when fields are absent', () => {
+    const configManager = createConfigManager({
+        configPath: 'unused.json',
+        fileService: { readJson: () => ({}), writeJson: () => true },
+        CONSTANTS
+    });
+    let config = configManager.ensureShape({ token: '', settings: {} });
+    config = configManager.applySave(config, {
+        blackjackEnabled: 'on',
+        blackjackChannelId: 'chan-bj',
+        blackjackAmount: 'all',
+        blackjackCooldownMin: '30',
+        blackjackCooldownMax: '60'
+    });
+    assert.equal(config.settings.blackjack.enabled, true);
+    assert.equal(config.settings.blackjack.channelId, 'chan-bj');
+    assert.equal(config.settings.blackjack.amount, 'all');
+    assert.equal(config.settings.blackjack.cooldownMinMs, 30000);
+    assert.equal(config.settings.blackjack.cooldownMaxMs, 60000);
+
+    config = configManager.applySave(config, { action: 'start' });
+    assert.equal(config.settings.blackjack.channelId, 'chan-bj');
+    assert.equal(config.settings.blackjack.amount, 'all');
+    assert.equal(config.settings.blackjack.enabled, true);
+});

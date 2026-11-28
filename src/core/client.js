@@ -3,7 +3,7 @@ const log = require('../../logger');
 const { accountPrefix } = require('../utils');
 const statsService = require('../services/stats');
 
-module.exports = (state, configManager, messageHandler, voiceManager, huntbot2Manager, dailyManager, cookieManager) => ({
+module.exports = (state, configManager, messageHandler, voiceManager, huntbot2Manager, dailyManager, cookieManager, blackjackManager) => ({
     initialize() {
         if (state.client) {
             log.warn(`${accountPrefix(state)}🔄 Merestart sesi Discord...`);
@@ -44,6 +44,9 @@ module.exports = (state, configManager, messageHandler, voiceManager, huntbot2Ma
             }
             if (cookieManager && typeof cookieManager.start === 'function') {
                 cookieManager.start();
+            }
+            if (blackjackManager && typeof blackjackManager.start === 'function') {
+                blackjackManager.start().catch(error => log.error(`${accountPrefix(state)}❌ Blackjack gagal dimulai: ${error.message}`));
             }
         });
 

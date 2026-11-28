@@ -20,6 +20,8 @@ const createDailyManager = require('../managers/daily');
 const { normalizeDailySettings } = createDailyManager;
 const createCookieManager = require('../managers/cookie');
 const { normalizeCookieSettings } = createCookieManager;
+const createBlackjackManager = require('../managers/blackjack');
+const { normalizeBlackjackSettings } = createBlackjackManager;
 const createVoiceManager = require('../managers/voice');
 const createClientManager = require('./client');
 const log = require('../../logger');
@@ -82,6 +84,7 @@ const ensureRuntimeShape = (config = {}) => {
     config.settings.monsterCatcher = normalizeMonsterCatcherSettings(config.settings.monsterCatcher);
     config.settings.daily = normalizeDailySettings(config.settings.daily);
     config.settings.cookie = normalizeCookieSettings(config.settings.cookie);
+    config.settings.blackjack = normalizeBlackjackSettings(config.settings.blackjack);
     config.settings.rest = normalizeRestSettings(config.settings.rest);
     config.settings.adventure = config.settings.adventure || { enabled: false, channelId: '' };
     delete config.settings.adventure.guildId;
@@ -171,6 +174,10 @@ const createRuntimeConfigManager = (state, filePath) => ({
         return normalizeCookieSettings(state.config.settings?.cookie);
     },
 
+    getBlackjackSettings() {
+        return normalizeBlackjackSettings(state.config.settings?.blackjack);
+    },
+
     getAdventureSettings() {
         const adventure = state.config.settings?.adventure || {};
         return {
@@ -223,6 +230,7 @@ module.exports = function createAccountRuntime({ config, filePath, sharedStats }
     const monsterCatcherManager = createMonsterCatcherManager(state, configManager, loopManager, commandSender);
     const dailyManager = createDailyManager(state, configManager, commandSender);
     const cookieManager = createCookieManager(state, configManager, commandSender);
+    const blackjackManager = createBlackjackManager(state, configManager, commandSender);
     const messageHandler = createMessageHandler(
         state,
         configManager,
@@ -236,9 +244,10 @@ module.exports = function createAccountRuntime({ config, filePath, sharedStats }
         huntbot2Manager,
         monsterCatcherManager,
         dailyManager,
-        cookieManager
+        cookieManager,
+        blackjackManager
     );
-    const clientManager = createClientManager(state, configManager, messageHandler, voiceManager, huntbot2Manager, dailyManager, cookieManager);
+    const clientManager = createClientManager(state, configManager, messageHandler, voiceManager, huntbot2Manager, dailyManager, cookieManager, blackjackManager);
 
     const otherCommandReadyWatchers = new Map();
     let runtimeRunning = false;
@@ -266,6 +275,8 @@ module.exports = function createAccountRuntime({ config, filePath, sharedStats }
         catch (error) { log.error(`${accountPrefix(state)}❌ Penjadwal Daily gagal dimulai: ${error.message}`); }
         try { cookieManager.start(); }
         catch (error) { log.error(`${accountPrefix(state)}❌ Penjadwal Cookie gagal dimulai: ${error.message}`); }
+        try { blackjackManager.start(); }
+        catch (error) { log.error(`${accountPrefix(state)}❌ Blackjack gagal dimulai: ${error.message}`); }
         return true;
     };
 
@@ -332,6 +343,7 @@ module.exports = function createAccountRuntime({ config, filePath, sharedStats }
         monsterCatcherManager?.stop?.();
         dailyManager?.stop?.();
         cookieManager?.stop?.();
+        blackjackManager?.stop?.();
     };
 
     restManager.start();
@@ -357,6 +369,7 @@ module.exports = function createAccountRuntime({ config, filePath, sharedStats }
         monsterCatcherManager,
         dailyManager,
         cookieManager,
+        blackjackManager,
         getDisplayName() {
             return state.client?.user?.tag || accountId;
         },
@@ -478,6 +491,7 @@ module.exports = function createAccountRuntime({ config, filePath, sharedStats }
             monsterCatcherManager?.stop?.();
             dailyManager?.stop?.();
             cookieManager?.stop?.();
+            blackjackManager?.stop?.();
             boss2Manager.stop();
             gemsManager.stop();
             adventureManager.stop();
@@ -494,6 +508,7 @@ module.exports = function createAccountRuntime({ config, filePath, sharedStats }
             const oldAdventure = safeJsonStringify(oldConfig.settings?.adventure || {});
             const oldDaily = safeJsonStringify(oldConfig.settings?.daily || {});
             const oldCookie = safeJsonStringify(oldConfig.settings?.cookie || {});
+            const oldBlackjack = safeJsonStringify(oldConfig.settings?.blackjack || {});
             const oldStatus = safeJsonStringify(oldConfig.botStatus || {});
 
             state.config = ensureRuntimeShape(dropOwOConfig(nextConfig || {}));
@@ -504,6 +519,7 @@ module.exports = function createAccountRuntime({ config, filePath, sharedStats }
             const adventureChanged = oldAdventure !== safeJsonStringify(state.config.settings?.adventure || {});
             const dailyChanged = oldDaily !== safeJsonStringify(state.config.settings?.daily || {});
             const cookieChanged = oldCookie !== safeJsonStringify(state.config.settings?.cookie || {});
+            const blackjackChanged = oldBlackjack !== safeJsonStringify(state.config.settings?.blackjack || {});
             const statusChanged = oldStatus !== safeJsonStringify(state.config.botStatus || {});
             const loopConfigChanged = oldLoopSignature !== getLoopConfigSignature(state.config);
 
@@ -525,6 +541,10 @@ module.exports = function createAccountRuntime({ config, filePath, sharedStats }
             if (cookieChanged) {
                 if (state.config.settings?.cookie?.enabled === true) cookieManager.start();
                 else cookieManager.stop();
+            }
+            if (blackjackChanged) {
+                if (state.config.settings?.blackjack?.enabled === true) blackjackManager.start();
+                else blackjackManager.stop();
             }
 
             if (!runtimeRunning || !state.client?.isReady()) return;

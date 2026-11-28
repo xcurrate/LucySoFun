@@ -13,6 +13,7 @@ LucySoFun adalah selfbot Discord yang dikhususkan sepenuhnya untuk **Lucy** — 
 - 🐾 **Monster Catcher** — mengetik otomatis kode 6 karakter (huruf kapital + angka) dari gambar sensor (OCR via `TooEz2.js`) dan menyelesaikan siklus catch.
 - 🔊 **Voice Channel** — bergabung/keluar voice channel secara otomatis (dan via perintah `vjoin`/`vleave`).
 - 🧩 **Custom Commands** — 3 loop perintah kustom dengan delay, count, dan channel masing-masing.
+- 🃏 **Blackjack** — kirim `lbj <jumlah>` / `lbj all`, lalu jawab permainan Lucy dengan 👊 (hit) atau 🛑 (stand); khusus tier Premium.
 - 🎮 **Lucy Control** — kata kunci start/pause via Discord untuk menghidupkan/mematikan seluruh fitur Lucy.
 - 😴 **Auto Rest** — jadwal istirahat (sleep schedule) dan budget istirahat harian.
 - 🔎 **Message Debug** — menangkap dan menampilkan pesan Discord untuk keperluan debugging.
@@ -93,6 +94,7 @@ Dashboard menyediakan:
 - **Profile Manager** — multi-profile dengan `?profileId=<id>`, PIN per-profile, dan simpan buka/kunci.
 - **Control Panel** — START/PAUSE ALL, start/pause per-akun.
 - **Tab pengaturan Lucy** — Auto Boss2, Auto Use Gems, Auto Adventure, Huntbot2, Monster Catcher, Voice Channel, Kontrol Lucy.
+- **Tab Money** — Blackjack (channel, nominal taruhan, cooldown min/max, premium-only).
 - **Menu Utama (control panel)** — kartu Multi Account (daftar akun, indikator slot, dan form "MASUKKUN TOKEN AKUN BARU") + tombol **👤 HALAMAN PROFIL** menuju profil akun utama.
 - **Halaman Profil** (`?profileId=<id>`) — kartu Custom Commands (3 loop kustom) dan Command Tetap (pasangan `lb` + `lh` yang selalu dikirim berurutan `lb` → "sedang mengetik" → `lh` sebagai satu unit), dengan tombol **⌂ MENU UTAMA** untuk kembali.
 - **Tab umum** — Menu Utama/Profil Akun (sesuai halaman), Istirahat, Debug Pesan.

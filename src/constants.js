@@ -33,6 +33,14 @@ module.exports = {
             }
         }
     },
+    BLACKJACK_DEFAULTS: {
+        enabled: false,
+        channelId: '',
+        amount: '1000',
+        cooldownMinMs: 60000,
+        cooldownMaxMs: 120000,
+        premiumOnly: true
+    },
     GEMS_TIERS: {
         F: { main: ['57', '71', '78'], special: '85' },
         L: { main: ['56', '70', '77'], special: '84' },
