@@ -203,6 +203,43 @@ test('Blackjack skips a duplicate poll candidate and processes the updated messa
     }
 });
 
+test('Blackjack polls the game message by id when the channel is busy', async () => {
+    const { msg: gameMsg, reactions } = makeMessage({ id: 'bj-old', playerTotal: 15, dealer: 9 });
+    let currentGame = gameMsg;
+    const recent = new Map();
+    for (let i = 0; i < 12; i += 1) {
+        recent.set(`other-${i}`, {
+            id: `other-${i}`,
+            channel: { id: 'chan-1' },
+            author: { id: CONSTANTS.LUCY_BOT_ID },
+            content: `lb ${i}`,
+            embeds: []
+        });
+    }
+    const channel = {
+        messages: {
+            fetch: async (options) => {
+                if (options === 'bj-old') return currentGame;
+                return recent;
+            }
+        }
+    };
+    const { manager } = setup({ channels: new Map([['chan-1', channel]]) });
+    try {
+        await manager.start({ delayMs: 0 });
+        assert.equal(await manager.handle(gameMsg), 'hit');
+        assert.deepEqual(reactions, [HIT_EMOJI]);
+
+        const updated = makeMessage({ id: 'bj-old', playerTotal: 19, dealer: 9 });
+        updated.msg.editedTimestamp = Date.now();
+        currentGame = updated.msg;
+        await waitUntil(() => updated.reactions.length > 0);
+        assert.deepEqual(updated.reactions, [STAND_EMOJI]);
+    } finally {
+        manager.stop();
+    }
+});
+
 test('Blackjack polls the channel for an edited Lucy message after lbj', async () => {
     const { msg, reactions } = makeMessage({ id: 'bj-edit', playerTotal: 15, dealer: 9, createdTimestamp: Date.now() - 60000 });
     msg.editedTimestamp = Date.now();

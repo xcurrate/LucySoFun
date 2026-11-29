@@ -214,9 +214,24 @@ const createBlackjackManager = (state, configManager, commandSender, deps = {}) 
         const channel = state.client?.channels?.cache?.get?.(value.channelId);
         if (!channel?.messages?.fetch) return 'ignored';
 
-        let messages;
+        const collected = new Map();
+        const addMessages = (result) => {
+            if (!result) return;
+            if (result.id) collected.set(result.id, result);
+            for (const item of result.values?.() || []) {
+                if (item?.id) collected.set(item.id, item);
+            }
+        };
+
+        // Channel bisa ramai oleh command lain (lb/lh), sehingga pesan game
+        // keluar dari 10 pesan terbaru. Ambil pesan game langsung by id juga.
+        if (game.messageId) {
+            try {
+                addMessages(await channel.messages.fetch(game.messageId));
+            } catch (_) { }
+        }
         try {
-            messages = await channel.messages.fetch({ limit: 10 });
+            addMessages(await channel.messages.fetch({ limit: 10 }));
         } catch (error) {
             log.warn(`${prefix()}gagal memeriksa pesan edit: ${error.message || error}`);
             return 'ignored';
@@ -225,7 +240,7 @@ const createBlackjackManager = (state, configManager, commandSender, deps = {}) 
         // Game bisa selesai (current menjadi null) saat fetch masih berjalan.
         if (!running || !current || current !== game) return 'ignored';
 
-        const candidates = [...(messages?.values?.() || [])]
+        const candidates = [...collected.values()]
             .filter(item => String(item?.author?.id || '') === CONSTANTS.LUCY_BOT_ID)
             .filter(item => isBlackjackResult(item) || !!parseBlackjackMessage(item))
             .sort((a, b) => (Number(b.editedTimestamp || b.createdTimestamp || 0)) - (Number(a.editedTimestamp || a.createdTimestamp || 0)));
