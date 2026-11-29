@@ -32,6 +32,8 @@ const makeMessage = ({
     createdTimestamp = Date.now()
 } = {}) => {
     const reactions = [];
+    const removed = [];
+    const reactionCache = new Map();
     const msg = {
         id,
         channel: { id: 'chan-1' },
@@ -44,9 +46,23 @@ const makeMessage = ({
                 { name: `${playerName} \`[${playerTotal}]\``, value: '<:card:3> <:card:4>' }
             ]
         }],
-        react: async (emoji) => { reactions.push(emoji); }
+        reactions: { cache: reactionCache },
+        react: async (emoji) => {
+            reactions.push(emoji);
+            reactionCache.set(emoji, {
+                emoji: { name: emoji },
+                me: true,
+                users: {
+                    cache: new Map([['self-1', {}]]),
+                    remove: async (userId) => {
+                        removed.push({ emoji, userId });
+                        reactionCache.delete(emoji);
+                    }
+                }
+            });
+        }
     };
-    return { msg, reactions };
+    return { msg, reactions, removed };
 };
 
 const waitUntil = async (predicate, timeoutMs = 1000) => {
@@ -79,6 +95,7 @@ const setup = ({ settings = makeSettings(), tier = 'premium', channels, deps = {
         editCheckDelayMs: 5,
         reactionDelayMinMs: 5,
         reactionDelayMaxMs: 5,
+        reactionToggleDelayMs: 0,
         ...deps
     });
     return { manager, state, sent };
@@ -171,6 +188,25 @@ test('Blackjack delays every reaction before reacting', async () => {
         assert.deepEqual(updated.reactions, []);
         assert.equal(await second, 'stand');
         assert.deepEqual(updated.reactions, [STAND_EMOJI]);
+    } finally {
+        manager.stop();
+    }
+});
+
+test('Blackjack toggles the same reaction so a repeated hit is a new event', async () => {
+    const { manager } = setup();
+    try {
+        await manager.start({ delayMs: 0 });
+        const { msg, reactions, removed } = makeMessage({ id: 'bj-toggle', playerTotal: 13, dealer: 10 });
+        assert.equal(await manager.handle(msg), 'hit');
+        assert.deepEqual(reactions, [HIT_EMOJI]);
+
+        msg.embeds[0].fields[1].name = 'nnneozen `[15]`';
+        assert.equal(await manager.handle(msg), 'hit');
+        assert.deepEqual(reactions, [HIT_EMOJI, HIT_EMOJI]);
+        assert.equal(removed.length, 1);
+        assert.equal(removed[0].emoji, HIT_EMOJI);
+        assert.equal(removed[0].userId, 'self-1');
     } finally {
         manager.stop();
     }

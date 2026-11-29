@@ -10,6 +10,7 @@ const RETRY_DELAY_MS = 15000;
 const EDIT_CHECK_DELAY_MS = 1000;
 const REACTION_DELAY_MIN_MS = 2000;
 const REACTION_DELAY_MAX_MS = 2000;
+const REACTION_TOGGLE_DELAY_MS = 250;
 
 const toNonNegativeInt = (value, fallback = 0) => {
     const num = Number(value);
@@ -111,6 +112,7 @@ const createBlackjackManager = (state, configManager, commandSender, deps = {}) 
     const editCheckDelayMs = Number.isFinite(Number(deps.editCheckDelayMs)) ? Number(deps.editCheckDelayMs) : EDIT_CHECK_DELAY_MS;
     const reactionDelayMinMs = Number.isFinite(Number(deps.reactionDelayMinMs)) ? Math.max(0, Number(deps.reactionDelayMinMs)) : REACTION_DELAY_MIN_MS;
     const reactionDelayMaxMs = Number.isFinite(Number(deps.reactionDelayMaxMs)) ? Math.max(reactionDelayMinMs, Number(deps.reactionDelayMaxMs)) : REACTION_DELAY_MAX_MS;
+    const reactionToggleDelayMs = Number.isFinite(Number(deps.reactionToggleDelayMs)) ? Math.max(0, Number(deps.reactionToggleDelayMs)) : REACTION_TOGGLE_DELAY_MS;
     const editCheckMaxAttempts = Math.max(1, Math.min(120, Math.ceil(responseTimeoutMs / Math.max(1, editCheckDelayMs))));
 
     let timer = null;
@@ -386,6 +388,25 @@ const createBlackjackManager = (state, configManager, commandSender, deps = {}) 
         }
 
         const emoji = action === 'stand' ? STAND_EMOJI : HIT_EMOJI;
+
+        // Discord tidak membuat event reaction-add baru kalau user yang sama
+        // memasang emoji yang sama. Lepas reaksi lama dulu (1 -> 0 -> 1) agar
+        // hit berikutnya tetap terbaca Lucy.
+        let removed = false;
+        const botId = state.client?.user?.id;
+        for (const reaction of [...(msg.reactions?.cache?.values?.() || [])]) {
+            const mine = reaction?.me === true
+                || (botId && reaction?.users?.cache?.has?.(botId));
+            if (!mine) continue;
+            try {
+                await reaction.users.remove(botId);
+                removed = true;
+            } catch (error) {
+                log.warn(`${prefix()}gagal melepas reaksi lama: ${error.message || error}`);
+            }
+        }
+        if (removed) await sleep(reactionToggleDelayMs);
+
         try {
             if (typeof msg.react === 'function') await msg.react(emoji);
         } catch (error) {
