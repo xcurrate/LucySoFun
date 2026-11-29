@@ -176,6 +176,26 @@ test('Blackjack delays every reaction before reacting', async () => {
     }
 });
 
+test('Blackjack ignores an older card state when a newer edit takes over', async () => {
+    const { manager } = setup({ deps: { reactionDelayMinMs: 80, reactionDelayMaxMs: 80 } });
+    try {
+        await manager.start({ delayMs: 0 });
+        const older = makeMessage({ id: 'bj-race', playerTotal: 13, dealer: 10 });
+        const newer = makeMessage({ id: 'bj-race', playerTotal: 15, dealer: 10 });
+
+        const olderRun = manager.handle(older.msg);
+        await new Promise(resolve => setTimeout(resolve, 20));
+        const newerRun = manager.handle(newer.msg);
+
+        assert.equal(await olderRun, 'ignored');
+        assert.deepEqual(older.reactions, []);
+        assert.equal(await newerRun, 'hit');
+        assert.deepEqual(newer.reactions, [HIT_EMOJI]);
+    } finally {
+        manager.stop();
+    }
+});
+
 test('Blackjack skips a duplicate poll candidate and processes the updated message', async () => {
     let messages = new Map();
     const channel = { messages: { fetch: async () => messages } };

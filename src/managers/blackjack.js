@@ -8,7 +8,7 @@ const INITIAL_DELAY_MS = 3000;
 const RESPONSE_TIMEOUT_MS = 45000;
 const RETRY_DELAY_MS = 15000;
 const EDIT_CHECK_DELAY_MS = 1000;
-const REACTION_DELAY_MIN_MS = 1000;
+const REACTION_DELAY_MIN_MS = 2000;
 const REACTION_DELAY_MAX_MS = 2000;
 
 const toNonNegativeInt = (value, fallback = 0) => {
@@ -367,7 +367,7 @@ const createBlackjackManager = (state, configManager, commandSender, deps = {}) 
         current.lastKey = key;
         clearEditCheck();
 
-        // Semua reaksi menunggu 1-2 detik sejak pesan Lucy muncul agar tidak
+        // Semua reaksi menunggu 2 detik sejak pesan Lucy muncul agar tidak
         // mendahului animasi/pesan.
         const session = current;
         const messageAt = Math.max(Number(msg.editedTimestamp) || 0, Number(msg.createdTimestamp) || 0);
@@ -382,6 +382,9 @@ const createBlackjackManager = (state, configManager, commandSender, deps = {}) 
         if (wait > 0) {
             await sleep(wait);
             if (!running || !current || current !== session) return 'ignored';
+            // Edit yang lebih baru sudah mengambil alih; jangan bereaksi ke
+            // state kartu yang belum lengkap.
+            if (current.lastKey !== key) return 'ignored';
         }
 
         const emoji = action === 'stand' ? STAND_EMOJI : HIT_EMOJI;
