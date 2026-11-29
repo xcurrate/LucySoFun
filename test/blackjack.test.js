@@ -176,11 +176,36 @@ test('Blackjack delays every reaction before reacting', async () => {
     }
 });
 
+test('Blackjack waits the full delay even when the message timestamp is old', async () => {
+    const { manager } = setup({ deps: { reactionDelayMinMs: 80, reactionDelayMaxMs: 80 } });
+    try {
+        await manager.start({ delayMs: 0 });
+        const { msg, reactions } = makeMessage({
+            id: 'bj-old-ts',
+            playerTotal: 13,
+            dealer: 10,
+            createdTimestamp: Date.now() - 60000
+        });
+        const run = manager.handle(msg);
+        await new Promise(resolve => setTimeout(resolve, 20));
+        assert.deepEqual(reactions, []);
+        assert.equal(await run, 'hit');
+        assert.deepEqual(reactions, [HIT_EMOJI]);
+    } finally {
+        manager.stop();
+    }
+});
+
 test('Blackjack ignores an older card state when a newer edit takes over', async () => {
     const { manager } = setup({ deps: { reactionDelayMinMs: 80, reactionDelayMaxMs: 80 } });
     try {
         await manager.start({ delayMs: 0 });
-        const older = makeMessage({ id: 'bj-race', playerTotal: 13, dealer: 10 });
+        const older = makeMessage({
+            id: 'bj-race',
+            playerTotal: 13,
+            dealer: 10,
+            createdTimestamp: Date.now() - 60000
+        });
         const newer = makeMessage({ id: 'bj-race', playerTotal: 15, dealer: 10 });
 
         const olderRun = manager.handle(older.msg);

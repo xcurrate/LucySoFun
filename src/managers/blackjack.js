@@ -119,6 +119,7 @@ const createBlackjackManager = (state, configManager, commandSender, deps = {}) 
     let editCheckAttempts = 0;
     let running = false;
     let current = null;
+    let reactionSeq = 0;
 
     const settings = () => configManager.getBlackjackSettings();
     const isPremiumAllowed = (value) => value.premiumOnly !== true
@@ -365,26 +366,23 @@ const createBlackjackManager = (state, configManager, commandSender, deps = {}) 
         const key = `${msg.id}:${player.total}:${action}:${player.value}`;
         if (current.lastKey === key) return 'ignored';
         current.lastKey = key;
+        const token = ++reactionSeq;
+        current.reactionSeq = token;
         clearEditCheck();
 
-        // Semua reaksi menunggu 2 detik sejak pesan Lucy muncul agar tidak
-        // mendahului animasi/pesan.
+        // Selalu tunggu 2 detik dari saat bot melihat state ini. Jangan memakai
+        // timestamp Discord: kalau event terlambat, elapsed bisa >2 detik dan
+        // reaksi langsung terkirim sebelum Lucy selesai memproses.
         const session = current;
-        const messageAt = Math.max(Number(msg.editedTimestamp) || 0, Number(msg.createdTimestamp) || 0);
-        const startedAt = Number(current.startedAt) || 0;
-        // Pesan lama/resume tanpa timestamp baru dihitung muncul sekarang.
-        const appearedAt = messageAt && messageAt >= startedAt - 2000 ? messageAt : Date.now();
-        const elapsed = Math.max(0, Date.now() - appearedAt);
-        const targetDelay = reactionDelayMinMs === reactionDelayMaxMs
+        const wait = reactionDelayMinMs === reactionDelayMaxMs
             ? reactionDelayMinMs
             : randomInt(reactionDelayMinMs, reactionDelayMaxMs);
-        const wait = Math.max(0, targetDelay - elapsed);
         if (wait > 0) {
             await sleep(wait);
             if (!running || !current || current !== session) return 'ignored';
             // Edit yang lebih baru sudah mengambil alih; jangan bereaksi ke
             // state kartu yang belum lengkap.
-            if (current.lastKey !== key) return 'ignored';
+            if (current.lastKey !== key || current.reactionSeq !== token) return 'ignored';
         }
 
         const emoji = action === 'stand' ? STAND_EMOJI : HIT_EMOJI;
