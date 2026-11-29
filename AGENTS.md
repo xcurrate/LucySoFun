@@ -78,7 +78,7 @@ Letter templates are built by **rendering glyphs from the `.otf` fonts** in `src
 - Reply parsing: `dailyManager.handle(msg)` only accepts messages from `CONSTANTS.LUCY_BOT_ID` in the resolved channel; `parseDailyResponse` extracts the server name and the `streak harianmu <n> hari!` count (invisible chars stripped). If Lucy includes a claim button, `findDailyButton` clicks it.
 - Ordering: `command.js` `send()` routes `Daily`/`Cookie` (and Adventure/Gems) through `runLucyAction`, so they share the Lucy action queue.
 - Wired through `src/core/accountRuntime.js` (`dailyManager`/`cookieManager`, `getDailySettings`/`getCookieSettings`, start/stop/config-change, `stopFeatureTimers`), `src/core/client.js` (markClientReady + start on ready), `src/managers/message.js` (handle + Lucy control toggle), and dashboard (`configManager.applySave` fields `dailyEnabled`/`dailyCommand`/`cookieEnabled`/`cookieChannelId`/`cookieCommand`/`cookieTargetId`/`cookiePingMode`, `/api/daily-status` & `/api/cookie-status` routes, "Daily → 🗓️ Lucy Daily" and "Daily → 🍪 Send Cookie" menu entries in one `tab-daily`).
-- Lucy start/stop control (`message.js`) toggles `settings.daily.enabled` and `settings.cookie.enabled` along with the other Lucy features.
+- Lucy start/pause control (`message.js` `setLucyFeatures`) **tidak** mengubah flag `enabled`. Start hanya menjalankan fitur yang sudah enabled di config (Dashboard menang), pause hanya menghentikan timer dan menyimpan `botStatus.paused`. Jangan kembalikan perilaku lama yang memaksa semua fitur/command menjadi enabled saat `lucy start`.
 
 ## Channels (Active Channels removed)
 
