@@ -606,6 +606,7 @@ ${renderRestSettings(config.settings?.rest)}
                         <div class="input-hint">Bot mengirim <code>lbj &lt;jumlah&gt;</code> ke channel, lalu menjawab pesan Blackjack Lucy dengan <strong>👊</strong> (hit) atau <strong>🛑</strong> (stand). Fitur ini khusus <strong>tier Premium</strong>.</div>
                         ${isRegular ? '<div class="input-hint">🔒 Akun Reguler tidak dapat mengaktifkan Blackjack.</div>' : ''}
                         <div class="card">
+                            <input type="hidden" name="blackjackPresent" value="true">
                             <label>🃏 BLACKJACK</label>
                             <div class="toggle-row">
                                 <span>Enable Blackjack</span>

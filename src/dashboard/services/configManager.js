@@ -262,10 +262,18 @@ module.exports = function createConfigManager({ configPath, fileService, CONSTAN
 
         // Blackjack: nominal, channel, dan cooldown. Field yang tidak dikirim
         // (mis. START ALL dari control panel) tidak boleh mengosongkan config.
+        // Checkbox yang tidak dicentang juga tidak dikirim, jadi form Blackjack
+        // menandai dirinya lewat `blackjackPresent`.
         const previousBlackjack = config.settings.blackjack || {};
+        const blackjackFormPresent = hasField('blackjackPresent')
+            || hasField('blackjackEnabled')
+            || hasField('blackjackChannelId')
+            || hasField('blackjackAmount')
+            || hasField('blackjackCooldownMin')
+            || hasField('blackjackCooldownMax');
         config.settings.blackjack = normalizeBlackjackSettings({
             ...previousBlackjack,
-            enabled: hasField('blackjackEnabled') ? this.toBool(body.blackjackEnabled) : previousBlackjack.enabled,
+            enabled: blackjackFormPresent ? this.toBool(body.blackjackEnabled) : previousBlackjack.enabled,
             channelId: hasField('blackjackChannelId')
                 ? String(body.blackjackChannelId || '').trim()
                 : previousBlackjack.channelId,

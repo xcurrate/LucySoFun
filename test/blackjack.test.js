@@ -572,6 +572,28 @@ test('dashboard renders the Money/Blackjack tab with its config values', () => {
     assert.match(html, /name="blackjackAmount" value="all"/);
     assert.match(html, /name="blackjackCooldownMin" value="30"/);
     assert.match(html, /name="blackjackCooldownMax" value="60"/);
+    assert.match(html, /name="blackjackPresent" value="true"/);
+});
+
+test('dashboard save can disable Blackjack when the checkbox is unchecked', () => {
+    const configManager = createConfigManager({
+        configPath: 'unused.json',
+        fileService: { readJson: () => ({}), writeJson: () => true },
+        CONSTANTS
+    });
+    let config = configManager.ensureShape({ token: '', settings: { blackjack: { enabled: true, channelId: 'chan-bj' } } });
+
+    config = configManager.applySave(config, {
+        blackjackPresent: 'true',
+        blackjackChannelId: 'chan-bj',
+        blackjackAmount: '1000',
+        blackjackCooldownMin: '60',
+        blackjackCooldownMax: '120'
+    });
+    assert.equal(config.settings.blackjack.enabled, false);
+
+    config = configManager.applySave(config, { action: 'start' });
+    assert.equal(config.settings.blackjack.enabled, false);
 });
 
 test('dashboard save persists Blackjack config and preserves it when fields are absent', () => {
