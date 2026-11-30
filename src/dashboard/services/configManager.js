@@ -107,11 +107,17 @@ module.exports = function createConfigManager({ configPath, fileService, CONSTAN
         // dan channel command yang sudah diatur di halaman profil.
         const hasField = (key) => Object.prototype.hasOwnProperty.call(body, key);
 
+        const action = String(body.action || '');
         config.otherCommands = [0, 1, 2].map(index => {
             const current = config.otherCommands[index] || {};
             const slot = index + 1;
             const minMs = readSeconds(body[`other${slot}DelayMin`] ?? body[`other${slot}Delay`], current.delayMinMs ?? current.delayMs);
             const maxMs = readSeconds(body[`other${slot}DelayMax`] ?? body[`other${slot}Delay`], current.delayMaxMs ?? current.delayMinMs ?? current.delayMs);
+            const formPresent = hasField(`other${slot}Present`)
+                || hasField(`other${slot}Text`)
+                || hasField(`other${slot}Channel`);
+            const startAction = action === `otherCommandStart${slot}`;
+            const stopAction = action === `otherCommandStop${slot}`;
             return {
                 text: hasField(`other${slot}Text`) ? String(body[`other${slot}Text`] || '').trim() : (current.text ?? ''),
                 delayMs: Math.min(minMs, maxMs),
@@ -119,7 +125,13 @@ module.exports = function createConfigManager({ configPath, fileService, CONSTAN
                 delayMaxMs: Math.max(minMs, maxMs),
                 count: normalizeSendCount(body[`other${slot}Count`], normalizeSendCount(current.count)),
                 channelId: hasField(`other${slot}Channel`) ? String(body[`other${slot}Channel`] || '').trim() : (current.channelId ?? ''),
-                enabled: current.enabled === true
+                enabled: startAction
+                    ? true
+                    : stopAction
+                        ? false
+                        : formPresent
+                            ? this.toBool(body[`other${slot}Enabled`])
+                            : current.enabled === true
             };
         });
 
@@ -129,6 +141,7 @@ module.exports = function createConfigManager({ configPath, fileService, CONSTAN
         const configCount = normalizeSendCount(body.other4Count, normalizeSendCount(previousFixed.count));
         const min4 = readSeconds(body.other4DelayMin ?? body.other4Delay, previousFixed.delayMinMs ?? previousFixed.delayMs);
         const max4 = readSeconds(body.other4DelayMax ?? body.other4Delay, previousFixed.delayMaxMs ?? previousFixed.delayMinMs ?? previousFixed.delayMs);
+        const fixedFormPresent = hasField('other4Present') || hasField('other4Channel');
         config.fixedCommands = {
             delayMs: Math.min(min4, max4),
             delayMinMs: Math.min(min4, max4),
@@ -137,7 +150,13 @@ module.exports = function createConfigManager({ configPath, fileService, CONSTAN
             channelId: hasField('other4Channel')
                 ? String(body.other4Channel || '').trim()
                 : String(previousFixed.channelId || ''),
-            enabled: previousFixed.enabled === true
+            enabled: action === 'otherCommandStart4'
+                ? true
+                : action === 'otherCommandStop4'
+                    ? false
+                    : fixedFormPresent
+                        ? this.toBool(body.other4Enabled)
+                        : previousFixed.enabled === true
         };
 
         config.settings.lucyControl = {

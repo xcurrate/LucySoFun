@@ -240,7 +240,12 @@ ${renderRestSettings(config.settings?.rest)}
                             const maxSec = Math.floor((command.delayMaxMs ?? command.delayMinMs ?? command.delayMs ?? 0) / 1000);
                             return `
                                 <div class="card">
+                                    <input type="hidden" name="other${slot}Present" value="true">
                                     <label>Custom Command Lucy ${slot}</label>
+                                    <div class="toggle-row">
+                                        <span>Aktifkan Custom Command ${slot}</span>
+                                        <input type="checkbox" name="other${slot}Enabled" ${command.enabled ? 'checked' : ''}>
+                                    </div>
                                     <label>Command Text</label>
                                     <input type="text" name="other${slot}Text" value="${escapeHtml(command.text)}" placeholder="Contoh: !test">
                                     <div class="row">
@@ -278,7 +283,12 @@ ${renderRestSettings(config.settings?.rest)}
                         </div>
                         <div class="input-hint">lh + lb adalah <strong>satu pasangan</strong>: selalu dikirim berurutan <strong>lb → "sedang mengetik" → lh</strong>, dan tidak dapat diaktifkan/dimatikan terpisah. Teks sudah terkunci — cukup atur channel, delay, dan jumlah pengiriman (kosongkan = ∞).</div>
                         <div class="card">
+                            <input type="hidden" name="other4Present" value="true">
                             <label>Command Tetap: lb + lh <span class="input-hint">(pasangan selalu dikirim)</span></label>
+                            <div class="toggle-row">
+                                <span>Aktifkan Command Tetap lb + lh</span>
+                                <input type="checkbox" name="other4Enabled" ${enabled ? 'checked' : ''}>
+                            </div>
                             <div class="row">
                                 <div class="col"><label>Delay Min (detik)</label><input type="number" min="0" step="1" name="other4DelayMin" value="${minSec}"></div>
                                 <div class="col"><label>Delay Max (detik)</label><input type="number" min="0" step="1" name="other4DelayMax" value="${maxSec}"></div>
