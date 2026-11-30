@@ -191,7 +191,7 @@ module.exports = function createMultiAccountManager({ rootState, baseDir = resol
             reconcile();
             const runtime = getRuntime(accountId);
             if (!runtime?.adventureManager) return false;
-            runtime.adventureManager.start({ restart: true }).catch(error => log.error(`[account:${accountId}] ❌ Auto Adventure gagal dimulai: ${error.message}`));
+            runtime.adventureManager.start().catch(error => log.error(`[account:${accountId}] ❌ Auto Adventure gagal dimulai: ${error.message}`));
             return true;
         },
         stopAdventure(accountId) {

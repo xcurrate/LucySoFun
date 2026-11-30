@@ -209,7 +209,17 @@ module.exports = function createConfigManager({ configPath, fileService, CONSTAN
             }
         });
 
-        config.settings.adventure.channelId = String(body.adventureChannelId || '').trim();
+        const previousAdventure = config.settings.adventure || {};
+        const adventureFormPresent = hasField('adventurePresent') || hasField('adventureChannelId');
+        config.settings.adventure = {
+            ...previousAdventure,
+            channelId: hasField('adventureChannelId')
+                ? String(body.adventureChannelId || '').trim()
+                : String(previousAdventure.channelId || ''),
+            enabled: adventureFormPresent
+                ? this.toBool(body.adventureEnabled)
+                : previousAdventure.enabled === true
+        };
 
         config.settings.messageDebug.enabled = this.toBool(body.messageDebugEnabled);
         config.settings.messageDebug.targetId = String(body.messageDebugTargetId || '').trim();

@@ -533,7 +533,13 @@ module.exports = function createAccountRuntime({ config, filePath, sharedStats }
 
             if (statusChanged) log.info(`${accountPrefix(state)}🔁 Status config berubah: running=${!!state.config.botStatus?.running}, paused=${!!state.config.botStatus?.paused}`);
             if (voiceChanged) log.info(`${accountPrefix(state)}🔊 Config voice berubah: enabled=${state.config.settings?.voice?.enabled === true}, channel=${state.config.settings?.voice?.channelId || '-'}`);
-            if (adventureChanged && state.config.settings?.adventure?.enabled !== true) adventureManager.stop();
+            if (adventureChanged) {
+                if (state.config.settings?.adventure?.enabled === true) {
+                    adventureManager.start().catch(error => log.error(`${accountPrefix(state)}❌ Auto Adventure gagal dimulai: ${error.message}`));
+                } else {
+                    adventureManager.stop();
+                }
+            }
             if (dailyChanged) {
                 if (state.config.settings?.daily?.enabled === true) dailyManager.start();
                 else dailyManager.stop();

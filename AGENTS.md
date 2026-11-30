@@ -86,6 +86,7 @@ Letter templates are built by **rendering glyphs from the `.otf` fonts** in `src
 - Every Lucy command must pass an explicit target channel id (`sendRaw(cmd, type, targetChannelId)`); a send with no target is rejected. Each feature uses its own configured channel (`otherCommands[].channelId`, `fixedCommands`, `adventure.channelId`, `gems.channelId`, `huntbot2.channelId`, `cookie.channelId`, etc.).
 - `state.lastLucyCommandChannelId` still records the channel of the last Custom/Fixed command so the 40s Lucy-response timeout and the `linv` recovery probe check that same server.
 - **Auto Adventure is channel-only**: `settings.adventure = { enabled, channelId }`. `guildId` was removed everywhere (manager `matchesTarget`/`start`, config normalization, dashboard UI); the runtime drops any legacy `guildId` on load.
+- Dashboard Auto Adventure memakai checkbox `adventureEnabled` + hidden `adventurePresent` (checkbox unchecked tidak dikirim browser). `applySave` menulis `enabled: false` saat marker ada tanpa checkbox, dan mempertahankan nilai lama saat form tidak dikirim. `reloadConfig` memulai/menghentikan manager saat `settings.adventure` berubah.
 
 ## Dashboard page layout (Menu Utama vs Halaman Profil)
 

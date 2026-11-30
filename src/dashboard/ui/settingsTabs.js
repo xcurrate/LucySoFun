@@ -428,8 +428,13 @@ ${renderRestSettings(config.settings?.rest)}
                         </div>
 
                         <div class="card">
+                            <input type="hidden" name="adventurePresent" value="true">
                             <label>🗺️ AUTO ADVENTURE</label>
                             <div class="input-hint">Memproses response target hanya pada channel yang ditentukan.</div>
+                            <div class="toggle-row">
+                                <span>Aktifkan Auto Adventure</span>
+                                <input type="checkbox" name="adventureEnabled" ${adventure.enabled ? 'checked' : ''}>
+                            </div>
                             <label>Adventure Channel ID</label>
                             <input type="text" name="adventureChannelId" value="${escapeHtml(adventure.channelId || '')}" placeholder="Channel ID">
                             <div class="action-group" style="margin-top: 12px;">
