@@ -495,6 +495,52 @@ const createBoss2Manager = (state, configManager, deps = {}) => {
         return created < started - 5000;
     };
 
+    // Status `limit` hanya boleh hidup selama limitResetAt belum lewat. Timer
+    // reset bisa hilang saat restart atau pause/resume (stop() membatalkan semua
+    // timer), jadi status ini juga dibersihkan secara pasif saat ada pesan boss
+    // baru atau saat manager dimulai ulang.
+    const clearExpiredLimit = (raid, now = Date.now()) => {
+        if (!raid || raid.status !== 'limit') return false;
+        if (raid.limitResetAt && now < raid.limitResetAt) return false;
+        cancel(raid.limitTimer);
+        raid.limitTimer = null;
+        raid.limitResetAt = null;
+        raid.limitMessageId = null;
+        raid.status = 'active';
+        persistRaids();
+        log.info(`${prefix(raid.kind)}⏰ Limit sudah lewat; status limit dibersihkan.`);
+        return true;
+    };
+
+    // Dipakai handleLimitReached dan start() untuk memasang ulang timer reset.
+    // `api` baru terisi setelah objek manager dibuat, jadi fungsi ini hanya
+    // dipanggil setelah itu (restore cukup membersihkan limit yang sudah lewat).
+    let api = null;
+    const armLimitReset = (raid) => {
+        if (!raid?.limitResetAt) return;
+        cancel(raid.limitTimer);
+        const resetAt = raid.limitResetAt;
+        const onReset = () => {
+            if (Date.now() < resetAt - 1500) {
+                raid.limitTimer = schedule(onReset, resetAt);
+                return;
+            }
+            raid.limitTimer = null;
+            raid.limitResetAt = null;
+            if (raid.status !== 'limit') return;
+
+            log.success(`${prefix(raid.kind)}⏰ Limit reset! Coba resume boss yang masih aktif.`);
+            api.resumeAfterLimit(raid, configManager.getBoss2Settings()).catch(err => {
+                log.error(`${prefix(raid.kind)}Gagal resume: ${err.message}`);
+                if (raid.status === 'limit') {
+                    raid.status = 'idle';
+                    persistRaids();
+                }
+            });
+        };
+        raid.limitTimer = schedule(onReset, resetAt);
+    };
+
     const restorePersistedRaids = () => {
         if (!stateFile) return;
         try {
@@ -513,6 +559,9 @@ const createBoss2Manager = (state, configManager, deps = {}) => {
                     ticketLastDecision: null,
                     hashIdentityNew: false
                 });
+                // Limit yang sudah lewat tidak boleh memblokir boss baru setelah
+                // restart; limit yang masih berjalan di-arm ulang oleh start().
+                clearExpiredLimit(raid);
             }
             if (payload.raids.length) log.info(`${prefix()}State boss dipulihkan (${payload.raids.length} raid).`);
         } catch (error) {
@@ -521,7 +570,7 @@ const createBoss2Manager = (state, configManager, deps = {}) => {
     };
     restorePersistedRaids();
 
-    return {
+    api = {
         getRaidState(key, kind = 'guild') { return state.boss2Raids.get(raidKey(key, kind)) || null; },
 
         isAllowed(msg) {
@@ -695,8 +744,10 @@ const createBoss2Manager = (state, configManager, deps = {}) => {
                 return 'stale-boss-ignored';
             }
 
-            // Saat limit, hanya track ended (jangan fight)
-            if (raid.status === 'limit') {
+            // Saat limit, hanya track ended (jangan fight). Kalau timestamp reset
+            // sudah lewat (mis. timer hilang karena restart/pause), bersihkan dulu
+            // supaya boss baru tidak ikut ter-skip.
+            if (raid.status === 'limit' && !clearExpiredLimit(raid)) {
                 log.info(`${prefix(kind)}Boss masih limit sampai ${raid.limitResetAt ? formatWib(raid.limitResetAt) + ' WIB' : 'waktu yang belum diketahui'}; skip Fight.`);
                 if (info.isDefeated || info.isEscaped || info.nextSpawnAt || (info.button && !info.buttonActive)) {
                     this.handleEnded(key, kind, msg, info);
@@ -719,14 +770,9 @@ const createBoss2Manager = (state, configManager, deps = {}) => {
         async handleAppear(key, kind, msg, info, settings) {
             const raid = getRaid(key, kind);
             const now = Date.now();
-            if (raid.status === 'limit' && raid.limitResetAt && now >= raid.limitResetAt) {
-                // Limit sudah reset; biarkan raid aktif lagi agar repost hash
-                // yang sama bisa dilanjutkan tanpa mereset fightsDone.
-                raid.status = 'active';
-                raid.limitResetAt = null;
-                raid.limitMessageId = null;
-                persistRaids();
-            }
+            // Limit sudah reset; biarkan raid aktif lagi agar repost hash yang
+            // sama bisa dilanjutkan tanpa mereset fightsDone.
+            clearExpiredLimit(raid, now);
             // Hash reward adalah identitas utama, bahkan saat `endsAt` berubah
             // karena repost. `endsAt` hanya fallback bila gambar tidak tersedia.
             const sameEndsAt = !!(info.endsAt && raid.bossEndsAt && info.endsAt === raid.bossEndsAt);
@@ -1069,22 +1115,7 @@ const createBoss2Manager = (state, configManager, deps = {}) => {
             log.warn(`${prefix(kind)}🚫 Limit fight tercapai. Boss2 dijeda untuk jenis boss ini.`);
             log.info(`${prefix(kind)}⏰ Reset: ${formatWib(limit.resetAt)} WIB (${formatCountdown(limit.resetAt)})`);
 
-            const onReset = () => {
-                if (Date.now() < limit.resetAt - 1500) {
-                    raid.limitTimer = schedule(onReset, limit.resetAt);
-                    return;
-                }
-                raid.limitTimer = null;
-                raid.limitResetAt = null;
-                if (raid.status !== 'limit') return;
-
-                log.success(`${prefix(kind)}⏰ Limit reset! Coba resume boss yang masih aktif.`);
-                this.resumeAfterLimit(raid, settings).catch(err => {
-                    log.error(`${prefix(kind)}Gagal resume: ${err.message}`);
-                    if (raid.status === 'limit') raid.status = 'idle';
-                });
-            };
-            raid.limitTimer = schedule(onReset, limit.resetAt);
+            armLimitReset(raid);
             persistRaids();
             return 'limit';
         },
@@ -1177,8 +1208,21 @@ const createBoss2Manager = (state, configManager, deps = {}) => {
                 raid.hashIdentityNew = false;
             }
             persistRaids();
+        },
+        // Re-arm timer reset limit yang masih berjalan (mis. setelah pause/resume
+        // atau restart). Idempoten: timer yang sudah ada dibiarkan.
+        start() {
+            for (const raid of state.boss2Raids.values()) {
+                if (raid.status !== 'limit' || !raid.limitResetAt) continue;
+                if (Date.now() >= raid.limitResetAt) {
+                    clearExpiredLimit(raid);
+                } else if (!raid.limitTimer) {
+                    armLimitReset(raid);
+                }
+            }
         }
     };
+    return api;
 };
 
 createBoss2Manager.normalizeBoss2Settings = normalizeBoss2Settings;

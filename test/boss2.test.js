@@ -1068,3 +1068,92 @@ test('Auto Boss2 accepts a reward image attachment as the gate source', async ()
     assert.equal(clicks.length, 3);
     manager.stop();
 });
+
+// Regresi: status `limit` tidak boleh nyangkut setelah limitResetAt lewat.
+// Timer reset bisa hilang saat restart/pause, dan sebelumnya jalur pesan boss
+// langsung `return 'limit-cooldown'` sehingga boss baru ikut ter-skip.
+test('Boss2 clears an expired limit when a new boss message arrives', async () => {
+    const { manager, state } = setup({ fightsPerBoss: 1, delayMinMs: 0, delayMaxMs: 0 });
+    const raid = {
+        key: 'guild-1', kind: 'guild', status: 'limit', messageId: null, channelId: null,
+        fightsDone: 0, fighting: false, bossStartedAt: null, bossEndsAt: null,
+        rewardImageHash: null, nextSpawnAt: null,
+        limitResetAt: Date.now() - 5 * 60 * 60 * 1000, // lewat ~5 jam
+        limitTimer: null, limitMessageId: 'old-limit'
+    };
+    state.boss2Raids.set('guild-1:guild', raid);
+
+    const { msg, clicks } = createMessage(appearComponents());
+    assert.equal(await manager.handle(msg), 'fought');
+    assert.deepEqual(clicks, ['raid:fight']);
+    assert.equal(raid.limitResetAt, null, 'limit yang sudah lewat harus dibersihkan');
+    assert.equal(raid.status, 'active');
+    manager.stop();
+});
+
+test('Boss2 keeps a future limit and skips the fight', async () => {
+    const { manager, state } = setup({ fightsPerBoss: 1, delayMinMs: 0, delayMaxMs: 0 });
+    const raid = {
+        key: 'guild-1', kind: 'guild', status: 'limit', messageId: null, channelId: null,
+        fightsDone: 0, fighting: false, bossStartedAt: null, bossEndsAt: null,
+        rewardImageHash: null, nextSpawnAt: null,
+        limitResetAt: Date.now() + 60 * 60 * 1000,
+        limitTimer: null, limitMessageId: 'current-limit'
+    };
+    state.boss2Raids.set('guild-1:guild', raid);
+
+    const { msg, clicks } = createMessage(appearComponents());
+    assert.equal(await manager.handle(msg), 'limit-cooldown');
+    assert.deepEqual(clicks, []);
+    assert.equal(raid.status, 'limit');
+    assert.ok(raid.limitResetAt > Date.now(), 'limit yang belum lewat harus dipertahankan');
+    manager.stop();
+});
+
+test('Boss2 clears an expired limit restored from disk after restart', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lucy-boss2-limit-'));
+    const stateFile = path.join(dir, 'boss2-state', 'account.json');
+    fs.mkdirSync(path.dirname(stateFile), { recursive: true });
+    fs.writeFileSync(stateFile, JSON.stringify({
+        version: 1,
+        updatedAt: Date.now(),
+        raids: [{
+            key: 'guild-1',
+            kind: 'guild',
+            status: 'limit',
+            limitResetAt: Date.now() - 60 * 60 * 1000,
+            limitMessageId: 'old-limit'
+        }]
+    }));
+
+    try {
+        const { manager } = setup({ fightsPerBoss: 1, delayMinMs: 0, delayMaxMs: 0 }, { stateFile });
+        const raid = manager.getRaidState('guild-1', 'guild');
+        assert.equal(raid.status, 'active', 'limit yang sudah lewat dibersihkan saat restore');
+        assert.equal(raid.limitResetAt, null);
+
+        const { msg, clicks } = createMessage(appearComponents(), { id: 'boss-after-restart' });
+        assert.equal(await manager.handle(msg), 'fought');
+        assert.deepEqual(clicks, ['raid:fight']);
+        manager.stop();
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('Boss2 re-arms a pending limit timer on start()', async () => {
+    const { manager, state } = setup({ fightsPerBoss: 1, delayMinMs: 0, delayMaxMs: 0 });
+    const raid = {
+        key: 'guild-1', kind: 'guild', status: 'limit', messageId: null, channelId: null,
+        fightsDone: 0, fighting: false, bossStartedAt: null, bossEndsAt: null,
+        rewardImageHash: null, nextSpawnAt: null,
+        limitResetAt: Date.now() + 60 * 60 * 1000,
+        limitTimer: null, limitMessageId: 'current-limit'
+    };
+    state.boss2Raids.set('guild-1:guild', raid);
+
+    manager.start();
+    assert.ok(raid.limitTimer, 'start() harus memasang ulang timer reset limit');
+    manager.stop();
+    assert.equal(raid.limitTimer, null, 'stop() membatalkan timer');
+});

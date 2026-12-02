@@ -269,6 +269,10 @@ module.exports = function createAccountRuntime({ config, filePath, sharedStats }
             loopsActive = true;
         }
         adventureManager.start().catch(error => log.error(`${accountPrefix(state)}❌ Auto Adventure gagal dimulai: ${error.message}`));
+        // Boss2 tidak punya loop, tapi timer reset limit bisa hilang saat pause/
+        // restart. start() meng-arm ulang / membersihkan limit yang sudah lewat.
+        try { boss2Manager.start?.(); }
+        catch (error) { log.error(`${accountPrefix(state)}❌ Auto Boss2 gagal re-arm limit: ${error.message}`); }
         // Daily Lucy: penjadwal 00:00 WIB idempoten (start ulang hanya menjadwalkan
         // ulang), jadi aman dipanggil setiap kali runtime siap/mulai.
         try { dailyManager.start(); }
