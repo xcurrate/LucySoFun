@@ -224,7 +224,6 @@ module.exports = (state, configManager, emergencyHandler, loopManager, commandSe
 
     // Lucy (Boss2, Gems, Adventure, Custom Commands Lucy, Monster Catcher) berjalan via scheduler ini.
     setLucyFeatures(enabled) {
-        const otherCommands = Array.isArray(state.config.otherCommands) ? state.config.otherCommands : [];
         state.config.botStatus = state.config.botStatus || {};
         state.config.botStatus.running = enabled;
         state.config.botStatus.paused = !enabled;
@@ -255,10 +254,11 @@ module.exports = (state, configManager, emergencyHandler, loopManager, commandSe
         } else {
             // Pause hanya menghentikan timer; flag enabled tetap seperti yang
             // diatur user di dashboard agar start berikutnya melanjutkan fitur
-            // yang sama.
+            // yang sama. Gunakan stopAll() (hanya membersihkan timer) — JANGAN
+            // stopOtherCommand(), karena itu adalah aksi STOP eksplisit yang
+            // menonaktifkan slot (enabled=false) dan membuat toggle mati.
             adventureManager?.stop?.();
-            otherCommands.forEach((_, index) => loopManager?.stopOtherCommand?.(index));
-            loopManager?.stopOtherCommand?.(3); // unit lb+lh (satu unit)
+            loopManager?.stopAll?.();
             boss2Manager?.stop?.();
             gemsManager?.stop?.();
             huntbot2Manager?.stop?.();
