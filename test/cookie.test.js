@@ -75,7 +75,7 @@ test('runNow prefers the dedicated cookie channel over the primary command chann
     assert.equal(manager.getStatus().channelSlotId, 'cookie-chan');
 });
 
-test('start sends cookie once at startup then schedules 00:00 WIB', async () => {
+test('start sends cookie once at startup then schedules 00:05 WIB', async () => {
     const { manager, sent, state } = setup();
     assert.equal(manager.start(), true);
     assert.ok(state.cookie.timer);

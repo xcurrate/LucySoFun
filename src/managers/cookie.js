@@ -82,14 +82,14 @@ module.exports = function createCookieManager(state, configManager, commandSende
             onError: (error) => log.error(prefix() + 'Aksi cookie gagal: ' + (error.message || error)),
             onFire: async () => {
                 if (settings().lastRunDate === wibDateKey()) return;
-                await runCookie({ reason: 'jadwal 00:00 WIB' });
+                await runCookie({ reason: 'jadwal 00:05 WIB' });
             }
         });
-        log.info(prefix() + `Aksi cookie dijadwalkan pukul 00:00 WIB (dalam ${Math.round(delay / 60000)} menit).`);
+        log.info(prefix() + `Aksi cookie dijadwalkan pukul 00:05 WIB (dalam ${Math.round(delay / 60000)} menit).`);
     };
 
     return {
-        // Rutinitas startup: kirim sekali per sesi login, lalu pasang jadwal 00:00 WIB.
+        // Rutinitas startup: kirim sekali per sesi login, lalu pasang jadwal 00:05 WIB.
         start() {
             const cfg = settings();
             if (!cfg.enabled) {

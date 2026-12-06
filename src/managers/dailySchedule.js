@@ -1,20 +1,27 @@
-// Penjadwalan harian bersama (Lucy Daily & Send Cookie): target 00:00 WIB.
+// Penjadwalan harian bersama (Lucy Daily & Send Cookie): target 00:05 WIB.
 const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const DAILY_RESET_OFFSET_MS = 5 * 60 * 1000;
 
-// Jarak (ms) menuju tengah malam berikutnya menurut WIB (UTC+7), terlepas
-// dari zona waktu mesin. 00:00 WIB = 17:00 UTC hari sebelumnya.
-const msUntilNextMidnightWib = (now = Date.now()) => {
+// Jarak (ms) menuju reset harian berikutnya menurut WIB, terlepas dari zona
+// waktu mesin. Reset sengaja dijadwalkan 5 menit setelah tengah malam agar
+// tidak menembak tepat pada 00:00 WIB ketika layanan Discord sedang padat.
+const msUntilNextDailyResetWib = (now = Date.now()) => {
     const wibNow = now + WIB_OFFSET_MS;
-    const nextMidnight = (Math.floor(wibNow / DAY_MS) + 1) * DAY_MS;
-    return nextMidnight - wibNow;
+    let nextReset = Math.floor(wibNow / DAY_MS) * DAY_MS + DAILY_RESET_OFFSET_MS;
+    if (nextReset <= wibNow) nextReset += DAY_MS;
+    return nextReset - wibNow;
 };
+
+// Nama lama dipertahankan sebagai alias API agar integrasi yang sudah ada
+// tetap kompatibel, tetapi nilainya sekarang mengarah ke reset 00:05 WIB.
+const msUntilNextMidnightWib = msUntilNextDailyResetWib;
 
 // Tanggal WIB (YYYY-MM-DD) untuk `now`. Dipakai agar aksi harian hanya
 // berjalan sekali per hari meski bot beberapa kali restart.
 const wibDateKey = (now = Date.now()) => new Date(now + WIB_OFFSET_MS).toISOString().slice(0, 10);
 
-// Arm timer harian: kirim `onFire` pada 00:00 WIB berikutnya, lalu ulangi.
+// Arm timer harian: kirim `onFire` pada 00:05 WIB berikutnya, lalu ulangi.
 // `isActive` dipakai agar timer tidak jalan saat fitur dimatikan.
 const scheduleDaily = ({ onFire, isActive, state, key = 'daily', onError = () => {} }) => {
     const clear = () => {
@@ -22,7 +29,7 @@ const scheduleDaily = ({ onFire, isActive, state, key = 'daily', onError = () =>
         state[key].timer = null;
     };
     clear();
-    const delay = msUntilNextMidnightWib();
+    const delay = msUntilNextDailyResetWib();
     state[key].nextRunAt = Date.now() + delay;
     state[key].timer = setTimeout(async () => {
         state[key].timer = null;
@@ -34,4 +41,13 @@ const scheduleDaily = ({ onFire, isActive, state, key = 'daily', onError = () =>
     return delay;
 };
 
-module.exports = { WIB_OFFSET_MS, DAY_MS, msUntilNextMidnightWib, wibDateKey, scheduleDaily };
+module.exports = {
+    WIB_OFFSET_MS,
+    DAY_MS,
+    DAILY_RESET_OFFSET_MS,
+    msUntilDailyResetWib: msUntilNextDailyResetWib,
+    msUntilNextDailyResetWib,
+    msUntilNextMidnightWib,
+    wibDateKey,
+    scheduleDaily
+};

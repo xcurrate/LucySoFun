@@ -486,7 +486,7 @@ ${renderRestSettings(config.settings?.rest)}
                         </div>
                         <div class="card">
                             <label>🗓️ LUCY DAILY</label>
-                            <div class="input-hint">Setiap kali <strong>startup</strong> bot mengirim command daily sekali, lalu otomatis mengulang tiap <strong>00:00 WIB</strong> selama tidak restart. Channel mengikuti <strong>channel command utama</strong> (Custom Commands / Command Tetap), jadi tidak perlu diisi di sini. Balasan Lucy yang memuat nama server dan "streak harianmu xx hari!" ditangkap otomatis.</div>
+                            <div class="input-hint">Setiap kali <strong>startup</strong> bot mengirim command daily sekali, lalu otomatis mengulang tiap <strong>00:05 WIB</strong> selama tidak restart. Channel mengikuti <strong>channel command utama</strong> (Custom Commands / Command Tetap), jadi tidak perlu diisi di sini. Balasan Lucy yang memuat nama server dan "streak harianmu xx hari!" ditangkap otomatis.</div>
                             <div class="toggle-row">
                                 <span>Aktifkan Lucy Daily</span>
                                 <input type="checkbox" name="dailyEnabled" ${config.settings?.daily?.enabled ? 'checked' : ''}>
@@ -504,7 +504,7 @@ ${renderRestSettings(config.settings?.rest)}
                         </div>
                         <div class="card">
                             <label>🍪 SEND COOKIE</label>
-                            <div class="input-hint">Setiap kali <strong>startup</strong> bot mengirim <code>lucy rep</code> ke target terpilih, lalu otomatis mengulang tiap <strong>00:00 WIB</strong>. Isi <strong>Channel ID</strong> untuk channel khusus cookie; jika dibiarkan kosong, cookie mengikuti <strong>channel command utama</strong>. Target kosong = kirim <code>lucy rep</code> saja.</div>
+                            <div class="input-hint">Setiap kali <strong>startup</strong> bot mengirim <code>lucy rep</code> ke target terpilih, lalu otomatis mengulang tiap <strong>00:05 WIB</strong>. Isi <strong>Channel ID</strong> untuk channel khusus cookie; jika dibiarkan kosong, cookie mengikuti <strong>channel command utama</strong>. Target kosong = kirim <code>lucy rep</code> saja.</div>
                             <div class="toggle-row">
                                 <span>Aktifkan Send Cookie</span>
                                 <input type="checkbox" name="cookieEnabled" ${config.settings?.cookie?.enabled ? 'checked' : ''}>

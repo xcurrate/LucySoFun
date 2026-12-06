@@ -113,10 +113,10 @@ module.exports = function createDailyManager(state, configManager, commandSender
             onFire: async () => {
                 // Lewati bila hari ini sudah terkirim (mis. baru startup).
                 if (settings().lastRunDate === wibDateKey()) return;
-                await runDaily({ reason: 'jadwal 00:00 WIB' });
+                await runDaily({ reason: 'jadwal 00:05 WIB' });
             }
         });
-        log.info(prefix() + `Aksi daily dijadwalkan pukul 00:00 WIB (dalam ${Math.round(delay / 60000)} menit).`);
+        log.info(prefix() + `Aksi daily dijadwalkan pukul 00:05 WIB (dalam ${Math.round(delay / 60000)} menit).`);
     };
 
     return {
@@ -151,7 +151,7 @@ module.exports = function createDailyManager(state, configManager, commandSender
         },
 
         // Rutinitas startup: kirim sekali per sesi login, lalu pasang jadwal
-        // 00:00 WIB. Dipanggil setiap client ready maupun runtime start.
+        // 00:05 WIB. Dipanggil setiap client ready maupun runtime start.
         start() {
             const cfg = settings();
             if (!cfg.enabled) {

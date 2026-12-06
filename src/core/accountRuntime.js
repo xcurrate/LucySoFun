@@ -273,7 +273,7 @@ module.exports = function createAccountRuntime({ config, filePath, sharedStats }
         // restart. start() meng-arm ulang / membersihkan limit yang sudah lewat.
         try { boss2Manager.start?.(); }
         catch (error) { log.error(`${accountPrefix(state)}❌ Auto Boss2 gagal re-arm limit: ${error.message}`); }
-        // Daily Lucy: penjadwal 00:00 WIB idempoten (start ulang hanya menjadwalkan
+        // Daily Lucy: penjadwal 00:05 WIB idempoten (start ulang hanya menjadwalkan
         // ulang), jadi aman dipanggil setiap kali runtime siap/mulai.
         try { dailyManager.start(); }
         catch (error) { log.error(`${accountPrefix(state)}❌ Penjadwal Daily gagal dimulai: ${error.message}`); }
@@ -300,15 +300,34 @@ module.exports = function createAccountRuntime({ config, filePath, sharedStats }
         }, 1000);
     };
 
+    // Notifikasi bersifat best-effort: kegagalan DM tidak boleh menghentikan
+    // pause/resume loop istirahat.
+    const sendRestNotification = async (text) => {
+        const user = state.client?.user;
+        if (!user || typeof user.send !== 'function') {
+            log.warn(`${accountPrefix(state)}😴 Notifikasi istirahat dilewati: DM akun belum tersedia.`);
+            return false;
+        }
+        try {
+            await user.send(text);
+            log.info(`${accountPrefix(state)}😴 Notifikasi istirahat dikirim via DM.`);
+            return true;
+        } catch (error) {
+            log.warn(`${accountPrefix(state)}😴 Gagal mengirim notifikasi istirahat via DM: ${error.message || error}`);
+            return false;
+        }
+    };
+
     const restManager = createRestManager(state, configManager, {
-        onStart() {
+        onStart(status) {
             loopManager.stopAll();
             loopManager.pauseOtherCommandDelays({ reason: 'rest' });
             state.adventureResumeAfterRest = state.adventureResumeAfterRest || !!state.adventureActive;
             adventureManager.stopTimer();
             state.adventureActive = false;
+            void sendRestNotification(`😴 Istirahat dimulai. Sampai ${createRestManager.formatWib(status.until)} WIB. Loop Lucy dijeda sementara.`);
         },
-        onEnd() {
+        onEnd(status) {
             loopManager.resumeOtherCommandDelays({ reason: 'rest' });
             if (state.adventureResumeAfterRest) {
                 state.adventureResumeAfterRest = false;
@@ -320,6 +339,7 @@ module.exports = function createAccountRuntime({ config, filePath, sharedStats }
                 loopsActive = false;
                 activateReadyRuntime('rest');
             }
+            void sendRestNotification(`▶️ Istirahat selesai${status?.since ? ` (mulai ${createRestManager.formatWib(status.since)} WIB)` : ''}. Loop Lucy dilanjutkan.`);
         }
     });
 

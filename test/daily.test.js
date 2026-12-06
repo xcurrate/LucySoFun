@@ -51,13 +51,13 @@ test('normalizeDailySettings fills defaults and coerces values', () => {
     assert.equal(normalizeDailySettings({ command: '   ' }).command, DEFAULT_COMMAND);
 });
 
-test('msUntilNextMidnightWib targets 00:00 WIB (17:00 UTC previous day)', () => {
-    // 2024-01-01T00:00:00Z = 07:00 WIB → sisa 17 jam menuju 00:00 WIB berikutnya.
+test('msUntilNextMidnightWib targets 00:05 WIB (17:05 UTC previous day)', () => {
+    // 2024-01-01T00:00:00Z = 07:00 WIB → sisa 17 jam 5 menit menuju 00:05 WIB berikutnya.
     const now = Date.UTC(2024, 0, 1, 0, 0, 0);
-    assert.equal(msUntilNextMidnightWib(now), 17 * 60 * 60 * 1000);
-    // Tepat 00:00 WIB → 24 jam penuh.
+    assert.equal(msUntilNextMidnightWib(now), 17 * 60 * 60 * 1000 + 5 * 60 * 1000);
+    // Tepat 00:00 WIB → masih menunggu 5 menit, bukan menembak langsung.
     const midnight = Date.UTC(2024, 0, 1, 17, 0, 0);
-    assert.equal(msUntilNextMidnightWib(midnight), 24 * 60 * 60 * 1000);
+    assert.equal(msUntilNextMidnightWib(midnight), 5 * 60 * 1000);
 });
 
 test('parseDailyResponse reads the server name and daily streak', () => {
@@ -120,7 +120,7 @@ test('runNow falls back to the last command channel and refuses when paused', as
     assert.equal(await paused.manager.runNow(), false);
 });
 
-test('start sends daily once at startup then schedules 00:00 WIB', async () => {
+test('start sends daily once at startup then schedules 00:05 WIB', async () => {
     const { manager, sent, state } = setup();
     assert.equal(manager.start(), true);
     assert.ok(state.daily.timer);

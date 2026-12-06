@@ -32,7 +32,7 @@ module.exports = (state, configManager, messageHandler, voiceManager, huntbot2Ma
             // Rutinitas setiap bot baru startup: Huntbot2 mengirim lhb ke channel
             // huntbot2 (captcha ditangani lewat pesan Lucy), lalu siklus lhb diulang
             // saat Lucy mengirim "siap berburu". Daily & Cookie mengirim sekali saat
-            // startup lalu dijadwalkan ulang pukul 00:00 WIB.
+            // startup lalu dijadwalkan ulang pukul 00:05 WIB.
             if (huntbot2Manager && typeof huntbot2Manager.start === 'function') {
                 huntbot2Manager.start();
             }
