@@ -10,12 +10,8 @@ const TIME_RE = /^([01]?\d|2[0-3])[.:]([0-5]\d)$/;
 
 const REST_DEFAULTS = {
     schedule: { enabled: false, start: '05:00', end: '10:00' },
-    budget: { enabled: false, maxMinutes: 300, minSessionMinutes: 15, maxSessionMinutes: 60 },
-    // Discord menolak DM ke akun sendiri, jadi notifikasi butuh target lain.
-    notify: { userId: '', channelId: '' }
+    budget: { enabled: false, maxMinutes: 300, minSessionMinutes: 15, maxSessionMinutes: 60 }
 };
-
-const digitsOnly = (value) => String(value || '').replace(/\D/g, '');
 
 const toInt = (value, fallback) => {
     const num = parseInt(value, 10);
@@ -32,7 +28,6 @@ const normalizeTime = (value, fallback) => {
 const normalizeRestSettings = (raw = {}) => {
     const schedule = raw?.schedule || {};
     const budget = raw?.budget || {};
-    const notify = raw?.notify || {};
     const d = REST_DEFAULTS;
     const maxMinutes = clamp(toInt(budget.maxMinutes, d.budget.maxMinutes), 1, MAX_BUDGET_MINUTES);
     const minSessionMinutes = clamp(toInt(budget.minSessionMinutes, d.budget.minSessionMinutes), 1, maxMinutes);
@@ -43,11 +38,7 @@ const normalizeRestSettings = (raw = {}) => {
             start: normalizeTime(schedule.start, d.schedule.start),
             end: normalizeTime(schedule.end, d.schedule.end)
         },
-        budget: { enabled: budget.enabled === true, maxMinutes, minSessionMinutes, maxSessionMinutes },
-        notify: {
-            userId: digitsOnly(notify.userId),
-            channelId: digitsOnly(notify.channelId)
-        }
+        budget: { enabled: budget.enabled === true, maxMinutes, minSessionMinutes, maxSessionMinutes }
     };
 };
 

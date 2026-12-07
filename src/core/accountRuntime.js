@@ -8,7 +8,6 @@ const createGemsManager = require('../managers/gems');
 const { normalizeGemsSettings } = createGemsManager;
 const createRestManager = require('../managers/rest');
 const { normalizeRestSettings } = createRestManager;
-const { sendRestNotification } = require('../managers/restNotify');
 const createCommandSender = require('../managers/command');
 const { normalizeOtherCommands, normalizeFixedCommands } = require('../managers/commandSlots');
 const createLoopManager = require('../managers/loop');
@@ -306,19 +305,14 @@ module.exports = function createAccountRuntime({ config, filePath, sharedStats }
     };
 
     const restManager = createRestManager(state, configManager, {
-        onStart(status) {
+        onStart() {
             loopManager.stopAll();
             loopManager.pauseOtherCommandDelays({ reason: 'rest' });
             state.adventureResumeAfterRest = state.adventureResumeAfterRest || !!state.adventureActive;
             adventureManager.stopTimer();
             state.adventureActive = false;
-            void sendRestNotification(
-                state,
-                configManager.getRestSettings(),
-                `😴 Istirahat dimulai. Sampai ${createRestManager.formatWib(status.until)} WIB. Loop Lucy dijeda sementara.`
-            );
         },
-        onEnd(status) {
+        onEnd() {
             loopManager.resumeOtherCommandDelays({ reason: 'rest' });
             if (state.adventureResumeAfterRest) {
                 state.adventureResumeAfterRest = false;
@@ -330,11 +324,6 @@ module.exports = function createAccountRuntime({ config, filePath, sharedStats }
                 loopsActive = false;
                 activateReadyRuntime('rest');
             }
-            void sendRestNotification(
-                state,
-                configManager.getRestSettings(),
-                `▶️ Istirahat selesai${status?.since ? ` (mulai ${createRestManager.formatWib(status.since)} WIB)` : ''}. Loop Lucy dilanjutkan.`
-            );
         }
     });
 

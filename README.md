@@ -15,7 +15,7 @@ LucySoFun adalah selfbot Discord yang dikhususkan sepenuhnya untuk **Lucy** — 
 - 🧩 **Custom Commands** — 3 loop perintah kustom dengan delay, count, dan channel masing-masing.
 - 🃏 **Blackjack** — kirim `lbj <jumlah>` / `lbj all`, lalu jawab permainan Lucy dengan 👊 (hit) atau 🛑 (stand); khusus tier Premium.
 - 🎮 **Lucy Control** — kata kunci start/pause via Discord untuk menghidupkan/mematikan seluruh fitur Lucy. Jika toggle **Channel Dinamis** (default OFF) diaktifkan, start yang dikirim di sebuah channel guild menjadikan channel itu sebagai **channel grinding** untuk sesi ini (Custom Commands + lb/lh), menimpa channel di dashboard; jika nonaktif (default) atau start dari DM, selalu memakai channel config.
-- 😴 **Auto Rest** — jadwal istirahat (sleep schedule), budget istirahat harian, serta notifikasi DM (ke User ID/Channel yang diatur) saat istirahat dimulai dan selesai.
+- 😴 **Auto Rest** — jadwal istirahat (sleep schedule) dan budget istirahat harian.
 - 🔎 **Message Debug** — menangkap dan menampilkan pesan Discord untuk keperluan debugging.
 - 📊 **Dashboard Web** — kontrol penuh melalui browser (lihat di bawah).
 
