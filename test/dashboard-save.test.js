@@ -513,7 +513,8 @@ test('POST /save stores empty Lucy send count as infinite and persists Istirahat
                 other1Text: '!a', other1Channel: '1', other1Delay: '5', other1Count: '',
                 other2Text: '!b', other2Channel: '2', other2Delay: '5', other2Count: '7',
                 restScheduleEnabled: 'on', restScheduleStart: '05:00', restScheduleEnd: '10:00',
-                restBudgetEnabled: 'on', restBudgetHours: '5', restBudgetMinSession: '20', restBudgetMaxSession: '45'
+                restBudgetEnabled: 'on', restBudgetHours: '5', restBudgetMinSession: '20', restBudgetMaxSession: '45',
+                restNotifyUserId: '222222222222222222', restNotifyChannelId: '333333333333333333'
             })
         });
 
@@ -523,7 +524,8 @@ test('POST /save stores empty Lucy send count as infinite and persists Istirahat
         assert.equal(savedConfig.otherCommands[1].count, 7);
         assert.deepEqual(savedConfig.settings.rest, {
             schedule: { enabled: true, start: '05:00', end: '10:00' },
-            budget: { enabled: true, maxMinutes: 300, minSessionMinutes: 20, maxSessionMinutes: 45 }
+            budget: { enabled: true, maxMinutes: 300, minSessionMinutes: 20, maxSessionMinutes: 45 },
+            notify: { userId: '222222222222222222', channelId: '333333333333333333' }
         });
 
         // Custom Commands hanya tampil di halaman profil; setelan Istirahat di tab Settings.
@@ -532,6 +534,8 @@ test('POST /save stores empty Lucy send count as infinite and persists Istirahat
         assert.match(page, /switchTab\(event, 'tab-rest'\)/);
         assert.match(page, /name="restScheduleStart" value="05:00"/);
         assert.match(page, /name="restBudgetHours" value="5"/);
+        assert.match(page, /name="restNotifyUserId" value="222222222222222222"/);
+        assert.match(page, /name="restNotifyChannelId" value="333333333333333333"/);
         assert.match(page, /id="restStatus"/);
     });
 });

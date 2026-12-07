@@ -225,6 +225,10 @@ module.exports = function createConfigManager({ configPath, fileService, CONSTAN
                 maxMinutes: Number.isFinite(restHours) ? Math.round(restHours * 60) : config.settings.rest?.budget?.maxMinutes,
                 minSessionMinutes: body.restBudgetMinSession,
                 maxSessionMinutes: body.restBudgetMaxSession
+            },
+            notify: {
+                userId: hasField('restNotifyUserId') ? body.restNotifyUserId : config.settings.rest?.notify?.userId,
+                channelId: hasField('restNotifyChannelId') ? body.restNotifyChannelId : config.settings.rest?.notify?.channelId
             }
         });
 
