@@ -142,6 +142,7 @@ ${renderRestSettings(config.settings?.rest)}
     function renderRestSettings(rest = {}) {
         const schedule = rest.schedule || {};
         const budget = rest.budget || {};
+        const notify = rest.notify || {};
         const budgetHours = Number.isFinite(Number(budget.maxMinutes)) ? Number(budget.maxMinutes) / 60 : 5;
         return `
                     <div id="tab-rest" class="tab-content">
@@ -185,6 +186,15 @@ ${renderRestSettings(config.settings?.rest)}
                                 <div class="col"><input type="number" min="1" name="restBudgetMaxSession" value="${budget.maxSessionMinutes ?? 60}" placeholder="Max"></div>
                             </div>
                             <div class="input-hint">Total batas dibagi menjadi beberapa sesi dengan durasi dan jam mulai acak. Akumulasi sesi dalam satu periode 24 jam tidak pernah melebihi batas.</div>
+                        </div>
+
+                        <div class="card">
+                            <label>📨 NOTIFIKASI ISTIRAHAT</label>
+                            <div class="input-hint">Discord <strong>tidak bisa DM ke akun sendiri</strong>. Isi <strong>User ID akun tujuan</strong> (mis. akun utama kamu, yang satu server dengan akun bot) untuk menerima DM saat istirahat dimulai/selesai. Channel ID bersifat opsional sebagai cadangan bila DM gagal.</div>
+                            <label>DM ke User ID (akun lain)</label>
+                            <input type="text" name="restNotifyUserId" value="${escapeHtml(notify.userId || '')}" placeholder="Discord User ID tujuan">
+                            <label>Channel ID (cadangan, opsional)</label>
+                            <input type="text" name="restNotifyChannelId" value="${escapeHtml(notify.channelId || '')}" placeholder="Discord Channel ID">
                         </div>
                         <script>
                             (function () {
