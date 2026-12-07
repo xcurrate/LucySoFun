@@ -175,7 +175,22 @@ module.exports = (state, configManager, emergencyHandler, loopManager, commandSe
             const lucy = configManager.getLucyControlCommands();
             const isLucyController = isSelf || lucy.allowIds.includes(msg.author.id);
             if (isLucyController && (text === lucy.startCmd || text === lucy.pauseCmd)) {
-                this.setLucyFeatures(text === lucy.startCmd);
+                const starting = text === lucy.startCmd;
+                if (starting) {
+                    // Channel dinamis (session-only): start dari channel guild membuat
+                    // command utama grinding (Custom Commands + lb/lh) mengirim ke
+                    // channel itu, menimpa channel config. Start dari DM mengembalikan
+                    // ke channel config.
+                    const channelId = String(msg.channel?.id || msg.channelId || '').trim();
+                    const isGuildChannel = !!(msg.guildId || msg.guild?.id) && !!channelId;
+                    state.dynamicChannelId = isGuildChannel ? channelId : null;
+                    if (isGuildChannel) {
+                        log.info(`${accountPrefix(state)}📍 Channel grinding dinamis: ${channelId} (menimpa channel config untuk sesi ini).`);
+                    } else {
+                        log.info(`${accountPrefix(state)}📍 Start bukan dari channel guild; channel grinding mengikuti config.`);
+                    }
+                }
+                this.setLucyFeatures(starting);
                 return;
             }
         }

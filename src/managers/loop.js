@@ -4,7 +4,8 @@ const {
     getCommandSlot,
     getCommandSlots,
     setSlotEnabled,
-    resolveDelayMs
+    resolveDelayMs,
+    resolveCommandChannel
 } = require('./commandSlots');
 
 const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
@@ -18,7 +19,7 @@ module.exports = (state, commandSender) => ({
     // setiap iterasi: lb -> (typing) -> lh -> tunggu.
     _getRotation() {
         const fixed = state.config.fixedCommands;
-        if (!fixed?.enabled || !fixed.channelId?.trim()) return null;
+        if (!fixed?.enabled || !resolveCommandChannel(state, fixed)) return null;
         return [
             { slot: getCommandSlot(state.config, 3), pairWith: getCommandSlot(state.config, 4) },
             { slot: getCommandSlot(state.config, 4) }
@@ -50,7 +51,7 @@ module.exports = (state, commandSender) => ({
         state.otherCommandRunning = state.otherCommandRunning || {};
         state.otherCommandRunning[key] = true;
         try {
-            if (!command?.enabled || !command.text?.trim() || !command.channelId?.trim()) return;
+            if (!command?.enabled || !command.text?.trim() || !resolveCommandChannel(state, command)) return;
 
             // count kosong/0 = infinite.
             const infinite = !(Number(command.count) > 0);
@@ -67,7 +68,7 @@ module.exports = (state, commandSender) => ({
                 sent = await commandSender.send(
                     command.text.trim(),
                     `Other Command ${index + 1}`,
-                    command.channelId.trim()
+                    resolveCommandChannel(state, command)
                 );
             } catch (error) {
                 log.error(`${accountPrefix(state)}❌ Gagal Other Command ${index + 1}: ${error.message || error}`);
@@ -106,7 +107,7 @@ module.exports = (state, commandSender) => ({
         state.fixedPairBusy = true;
         state.otherCommandRunning[PairKey] = true;
         try {
-            if (!unit?.enabled || !unit.channelId?.trim()) return;
+            if (!unit?.enabled || !resolveCommandChannel(state, unit)) return;
             const infinite = !(Number(unit.count) > 0);
             const sendsLeft = infinite
                 ? Infinity
@@ -116,7 +117,7 @@ module.exports = (state, commandSender) => ({
                 return;
             }
 
-            const channelId = unit.channelId.trim();
+            const channelId = resolveCommandChannel(state, unit);
 
             // lb -> (jeda mengetik) -> lh
             let lbOk = false;
@@ -246,7 +247,7 @@ module.exports = (state, commandSender) => ({
 
         const slot = this.slotAt(index);
         const command = slot?.command;
-        if (!command?.enabled || !command.text?.trim() || !command.channelId?.trim()) return false;
+        if (!command?.enabled || !command.text?.trim() || !resolveCommandChannel(state, command)) return false;
 
         const key = slot.key;
         const existing = state.otherCommandDelays?.[key];
@@ -344,7 +345,7 @@ module.exports = (state, commandSender) => ({
             if (slot.fixed) {
                 // Unit lb/lh hanya dimulai sekali, dari leader (index 3).
                 if (slot.index !== 3 || !fixedActive) return;
-            } else if (!command?.enabled || !command.text?.trim() || !command.channelId?.trim()) {
+            } else if (!command?.enabled || !command.text?.trim() || !resolveCommandChannel(state, command)) {
                 return;
             }
             this.startOtherCommand(slot.index, position * START_STAGGER_MS, { skipIfRunning: true });

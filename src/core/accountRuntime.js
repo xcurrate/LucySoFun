@@ -103,6 +103,8 @@ const createRuntimeState = ({ config, sharedStats }) => ({
     client: null,
     config: ensureRuntimeShape(config),
     activeToken: config.token || '',
+    // Channel grinding dinamis (session-only), di-set oleh Kontrol Lucy start.
+    dynamicChannelId: null,
     adventureTimer: null,
     adventurePaused: false,
     adventureProcessing: false,
