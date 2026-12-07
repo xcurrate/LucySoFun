@@ -78,8 +78,8 @@ const dropOwOConfig = (config = {}) => {
 const ensureRuntimeShape = (config = {}) => {
     config.settings = config.settings || {};
     config.settings.voice = config.settings.voice || { enabled: false, channelId: '' };
-    config.settings.lucyControl = config.settings.lucyControl || { start: 'lucy start', pause: 'lucy pause', allowIds: [], dynamicChannel: true };
-    if (config.settings.lucyControl.dynamicChannel === undefined) config.settings.lucyControl.dynamicChannel = true;
+    config.settings.lucyControl = config.settings.lucyControl || { start: 'lucy start', pause: 'lucy pause', allowIds: [], dynamicChannel: false };
+    if (config.settings.lucyControl.dynamicChannel === undefined) config.settings.lucyControl.dynamicChannel = false;
     config.settings.boss2 = normalizeBoss2Settings(config.settings.boss2);
     config.settings.gems = normalizeGemsSettings(config.settings.gems);
     config.settings.huntbot2 = createHuntbot2Manager.normalizeSettings(config.settings.huntbot2);
@@ -151,7 +151,7 @@ const createRuntimeConfigManager = (state, filePath) => ({
             startCmd: String(ctrl.start || 'lucy start').trim().toLowerCase(),
             pauseCmd: String(ctrl.pause || 'lucy pause').trim().toLowerCase(),
             allowIds: Array.isArray(ctrl.allowIds) ? ctrl.allowIds.map(String) : [],
-            dynamicChannel: ctrl.dynamicChannel !== false
+            dynamicChannel: ctrl.dynamicChannel === true
         };
     },
 
@@ -532,7 +532,7 @@ module.exports = function createAccountRuntime({ config, filePath, sharedStats }
 
             state.config = ensureRuntimeShape(dropOwOConfig(nextConfig || {}));
             state.activeToken = state.config.token || '';
-            if (state.config.settings?.lucyControl?.dynamicChannel === false) state.dynamicChannelId = null;
+            if (state.config.settings?.lucyControl?.dynamicChannel !== true) state.dynamicChannelId = null;
 
             const tokenChanged = oldToken !== state.activeToken;
             const voiceChanged = oldVoice !== safeJsonStringify(state.config.settings?.voice || {});

@@ -21,17 +21,23 @@ const makeState = (overrides = {}) => ({
         fixedCommands: normalizeFixedCommands({
             channelId: 'cfg-fixed', delayMinMs: 20, delayMaxMs: 20, count: 1, enabled: true
         }),
-        botStatus: { running: true, paused: false }
+        botStatus: { running: true, paused: false },
+        settings: { lucyControl: { dynamicChannel: true } }
     },
     loops: {}, nextAt: {}, otherCommandDelays: {}, rest: { active: false },
     ...overrides
 });
 
-test('resolveCommandChannel: channel dinamis menimpa channel config', () => {
-    assert.equal(resolveCommandChannel({ dynamicChannelId: 'dyn' }, { channelId: 'cfg' }), 'dyn');
-    assert.equal(resolveCommandChannel({ dynamicChannelId: '  ' }, { channelId: ' cfg ' }), 'cfg');
-    assert.equal(resolveCommandChannel({}, { channelId: 'cfg' }), 'cfg');
-    assert.equal(resolveCommandChannel({ dynamicChannelId: 'dyn' }, {}), 'dyn');
+test('resolveCommandChannel: channel dinamis ON menimpa channel config', () => {
+    const on = { dynamicChannelId: 'dyn', config: { settings: { lucyControl: { dynamicChannel: true } } } };
+    assert.equal(resolveCommandChannel(on, { channelId: 'cfg' }), 'dyn');
+    assert.equal(resolveCommandChannel({ ...on, dynamicChannelId: '  ' }, { channelId: ' cfg ' }), 'cfg');
+    assert.equal(resolveCommandChannel(on, {}), 'dyn');
+});
+
+test('resolveCommandChannel: default OFF memakai channel config', () => {
+    assert.equal(resolveCommandChannel({ dynamicChannelId: 'dyn' }, { channelId: 'cfg' }), 'cfg');
+    assert.equal(resolveCommandChannel({ dynamicChannelId: 'dyn', config: { settings: {} } }, { channelId: 'cfg' }), 'cfg');
 });
 
 test('startAll mengirim command utama grinding ke channel dinamis', async () => {
@@ -85,7 +91,7 @@ test('channel dinamis bekerja walau channel config kosong', async () => {
     assert.ok(sent.every(([, channelId]) => channelId === 'dyn-chan'), JSON.stringify(sent));
 });
 
-function createControlHarness({ dynamicChannel = true } = {}) {
+function createControlHarness({ dynamicChannel = false } = {}) {
     const state = {
         client: { isReady: () => true, user: { id: 'self' } },
         config: {
@@ -127,7 +133,7 @@ function createControlHarness({ dynamicChannel = true } = {}) {
 }
 
 test('start Kontrol Lucy di channel guild mengikat channel dinamis', async () => {
-    const { state, handler } = createControlHarness();
+    const { state, handler } = createControlHarness({ dynamicChannel: true });
     await handler.handleControlCommands({
         content: 'lucy start',
         author: { id: 'self' },
@@ -138,7 +144,7 @@ test('start Kontrol Lucy di channel guild mengikat channel dinamis', async () =>
 });
 
 test('start Kontrol Lucy dari DM mengembalikan ke channel config', async () => {
-    const { state, handler } = createControlHarness();
+    const { state, handler } = createControlHarness({ dynamicChannel: true });
     state.dynamicChannelId = 'chan-A';
     await handler.handleControlCommands({
         content: 'lucy start',
@@ -150,7 +156,7 @@ test('start Kontrol Lucy dari DM mengembalikan ke channel config', async () => {
 });
 
 test('pause Kontrol Lucy tidak mengubah binding channel dinamis', async () => {
-    const { state, handler } = createControlHarness();
+    const { state, handler } = createControlHarness({ dynamicChannel: true });
     state.dynamicChannelId = 'chan-B';
     await handler.handleControlCommands({
         content: 'lucy pause',

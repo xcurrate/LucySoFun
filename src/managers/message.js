@@ -181,7 +181,7 @@ module.exports = (state, configManager, emergencyHandler, loopManager, commandSe
                     // command utama grinding (Custom Commands + lb/lh) mengirim ke
                     // channel itu, menimpa channel config. Start dari DM mengembalikan
                     // ke channel config. Toggle OFF di dashboard memaksa pakai config.
-                    if (lucy.dynamicChannel === false) {
+                    if (lucy.dynamicChannel !== true) {
                         state.dynamicChannelId = null;
                         log.info(`${accountPrefix(state)}📍 Channel dinamis nonaktif; memakai channel config.`);
                     } else {
