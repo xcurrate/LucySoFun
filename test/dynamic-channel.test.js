@@ -85,7 +85,7 @@ test('channel dinamis bekerja walau channel config kosong', async () => {
     assert.ok(sent.every(([, channelId]) => channelId === 'dyn-chan'), JSON.stringify(sent));
 });
 
-function createControlHarness() {
+function createControlHarness({ dynamicChannel = true } = {}) {
     const state = {
         client: { isReady: () => true, user: { id: 'self' } },
         config: {
@@ -97,7 +97,7 @@ function createControlHarness() {
         dynamicChannelId: null
     };
     const configManager = {
-        getLucyControlCommands: () => ({ startCmd: 'lucy start', pauseCmd: 'lucy pause', allowIds: [] }),
+        getLucyControlCommands: () => ({ startCmd: 'lucy start', pauseCmd: 'lucy pause', allowIds: [], dynamicChannel }),
         save: () => {}
     };
     const loopManager = {
@@ -159,4 +159,40 @@ test('pause Kontrol Lucy tidak mengubah binding channel dinamis', async () => {
         guildId: 'guild-1'
     });
     assert.equal(state.dynamicChannelId, 'chan-B', 'pause tidak boleh rebind/clear');
+});
+
+test('resolveCommandChannel: toggle OFF selalu memakai channel config', () => {
+    const state = {
+        dynamicChannelId: 'dyn-chan',
+        config: { settings: { lucyControl: { dynamicChannel: false } } }
+    };
+    assert.equal(resolveCommandChannel(state, { channelId: 'cfg-chan' }), 'cfg-chan');
+});
+
+test('toggle OFF: startAll memakai channel config walau dynamicChannelId tersisa', async () => {
+    const sent = [];
+    const state = makeState({ dynamicChannelId: 'dyn-chan' });
+    state.config.settings = { lucyControl: { dynamicChannel: false } };
+    const loopManager = createLoopManager(state, {
+        async send(cmd, type, channelId) { sent.push([cmd, channelId]); return true; }
+    });
+
+    loopManager.startAll();
+    await wait(1600);
+    loopManager.stopAll();
+
+    assert.ok(sent.length >= 3);
+    assert.ok(sent.every(([, channelId]) => channelId === 'cfg-1' || channelId === 'cfg-fixed'), JSON.stringify(sent));
+});
+
+test('start Kontrol Lucy saat channel dinamis OFF tidak mengikat channel', async () => {
+    const { state, handler } = createControlHarness({ dynamicChannel: false });
+    state.dynamicChannelId = 'chan-A';
+    await handler.handleControlCommands({
+        content: 'lucy start',
+        author: { id: 'self' },
+        channel: { id: 'chan-D' },
+        guildId: 'guild-1'
+    });
+    assert.equal(state.dynamicChannelId, null, 'toggle OFF harus melepas binding dan pakai config');
 });

@@ -180,14 +180,19 @@ module.exports = (state, configManager, emergencyHandler, loopManager, commandSe
                     // Channel dinamis (session-only): start dari channel guild membuat
                     // command utama grinding (Custom Commands + lb/lh) mengirim ke
                     // channel itu, menimpa channel config. Start dari DM mengembalikan
-                    // ke channel config.
-                    const channelId = String(msg.channel?.id || msg.channelId || '').trim();
-                    const isGuildChannel = !!(msg.guildId || msg.guild?.id) && !!channelId;
-                    state.dynamicChannelId = isGuildChannel ? channelId : null;
-                    if (isGuildChannel) {
-                        log.info(`${accountPrefix(state)}📍 Channel grinding dinamis: ${channelId} (menimpa channel config untuk sesi ini).`);
+                    // ke channel config. Toggle OFF di dashboard memaksa pakai config.
+                    if (lucy.dynamicChannel === false) {
+                        state.dynamicChannelId = null;
+                        log.info(`${accountPrefix(state)}📍 Channel dinamis nonaktif; memakai channel config.`);
                     } else {
-                        log.info(`${accountPrefix(state)}📍 Start bukan dari channel guild; channel grinding mengikuti config.`);
+                        const channelId = String(msg.channel?.id || msg.channelId || '').trim();
+                        const isGuildChannel = !!(msg.guildId || msg.guild?.id) && !!channelId;
+                        state.dynamicChannelId = isGuildChannel ? channelId : null;
+                        if (isGuildChannel) {
+                            log.info(`${accountPrefix(state)}📍 Channel grinding dinamis: ${channelId} (menimpa channel config untuk sesi ini).`);
+                        } else {
+                            log.info(`${accountPrefix(state)}📍 Start bukan dari channel guild; channel grinding mengikuti config.`);
+                        }
                     }
                 }
                 this.setLucyFeatures(starting);

@@ -609,6 +609,12 @@ ${renderRestSettings(config.settings?.rest)}
                             </div>
                             <label>Allowed User IDs</label>
                             <input type="text" name="lucyCtrlAllowIds" value="${escapeHtml((lucyControl.allowIds || []).join(','))}" placeholder="User ID">
+                            <input type="hidden" name="lucyCtrlDynamicPresent" value="true">
+                            <div class="toggle-row">
+                                <span>Channel Dinamis (ikut channel start)</span>
+                                <input type="checkbox" name="lucyCtrlDynamicChannel" ${lucyControl.dynamicChannel !== false ? 'checked' : ''}>
+                            </div>
+                            <div class="input-hint">Jika aktif, Start Word yang dikirim di <strong>channel guild</strong> membuat command utama grinding (Custom Commands + lb/lh) jalan di channel itu, menimpa channel config. Jika nonaktif, selalu memakai channel config.</div>
                         </div>
                     </div>
         `;

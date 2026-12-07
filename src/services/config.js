@@ -13,7 +13,8 @@ const ensureRuntimeShape = (config = {}) => {
     config.settings.adventure = config.settings.adventure || { enabled: false, channelId: '' };
     delete config.settings.adventure.guildId;
     delete config.settings.adventure.targetId;
-    config.settings.lucyControl = config.settings.lucyControl || { start: 'lucy start', pause: 'lucy pause', allowIds: [] };
+    config.settings.lucyControl = config.settings.lucyControl || { start: 'lucy start', pause: 'lucy pause', allowIds: [], dynamicChannel: true };
+    if (config.settings.lucyControl.dynamicChannel === undefined) config.settings.lucyControl.dynamicChannel = true;
     config.settings.rest = normalizeRestSettings(config.settings.rest);
     return config;
 };
@@ -41,7 +42,8 @@ module.exports = (state) => {
         return {
             startCmd: String(ctrl.start || 'lucy start').trim().toLowerCase(),
             pauseCmd: String(ctrl.pause || 'lucy pause').trim().toLowerCase(),
-            allowIds: Array.isArray(ctrl.allowIds) ? ctrl.allowIds.map(String) : []
+            allowIds: Array.isArray(ctrl.allowIds) ? ctrl.allowIds.map(String) : [],
+            dynamicChannel: ctrl.dynamicChannel !== false
         };
     },
 

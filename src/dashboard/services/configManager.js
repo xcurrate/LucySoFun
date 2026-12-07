@@ -66,7 +66,8 @@ module.exports = function createConfigManager({ configPath, fileService, CONSTAN
         config.multiAccount.enabled = config.multiAccount.enabled !== false;
         config.multiAccount.maxAccounts = Math.max(0, Math.min(4, parseInt(config.multiAccount.maxAccounts, 10) || 0));
 
-        config.settings.lucyControl = config.settings.lucyControl || { start: 'lucy start', pause: 'lucy pause', allowIds: [] };
+        config.settings.lucyControl = config.settings.lucyControl || { start: 'lucy start', pause: 'lucy pause', allowIds: [], dynamicChannel: true };
+        if (config.settings.lucyControl.dynamicChannel === undefined) config.settings.lucyControl.dynamicChannel = true;
         config.settings.boss2 = normalizeBoss2Settings(config.settings.boss2);
         config.settings.gems = normalizeGemsSettings(config.settings.gems);
         config.settings.huntbot2 = normalizeHuntbot2Settings(config.settings.huntbot2);
@@ -162,7 +163,12 @@ module.exports = function createConfigManager({ configPath, fileService, CONSTAN
         config.settings.lucyControl = {
             start: String(body.lucyCtrlStart || '').trim() || 'lucy start',
             pause: String(body.lucyCtrlPause || '').trim() || 'lucy pause',
-            allowIds: this.toArray(body.lucyCtrlAllowIds)
+            allowIds: this.toArray(body.lucyCtrlAllowIds),
+            // Checkbox tidak terkirim saat unchecked; `lucyCtrlDynamicPresent`
+            // menandai kartu benar-benar dirender agar OFF bisa tersimpan.
+            dynamicChannel: hasField('lucyCtrlDynamicPresent')
+                ? this.toBool(body.lucyCtrlDynamicChannel)
+                : (config.settings.lucyControl?.dynamicChannel !== false)
         };
 
         config.settings.boss2 = normalizeBoss2Settings({
