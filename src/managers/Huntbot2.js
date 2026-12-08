@@ -97,7 +97,7 @@ module.exports = function createHuntbot2Manager(state, commandSender) {
         // Rutinitas startup tetap dikirim walau akun pause/stop (mirip whb/wboss dulu),
         // jadi pakai jalur commandSender yang mendukung allowWhilePaused.
         if (options.allowWhilePaused && commandSender?.send) {
-            const sendOptions = { allowWhilePaused: true };
+            const sendOptions = { allowWhilePaused: true, allowDuringRest: true };
             if (options.idleOnly) {
                 sendOptions.idleOnly = true;
                 sendOptions.idleMs = options.idleMs;

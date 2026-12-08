@@ -81,6 +81,26 @@ test('command sender blocks commands during rest', async () => {
     assert.equal(await sender.send('wh', 'Hunt'), false);
 });
 
+test('command sender allows Huntbot2, Daily, and Cookie during rest', async () => {
+    const sent = [];
+    const state = {
+        rest: { active: true },
+        config: { botStatus: { running: true, paused: false } },
+        client: {
+            isReady: () => true,
+            channels: { cache: new Map([['rest-chan', {
+                sendTyping: async () => {},
+                send: async cmd => sent.push(cmd)
+            }]]) }
+        }
+    };
+    const sender = createCommandSender(state);
+    assert.equal(await sender.send('lhb 1D', 'Huntbot2', 'rest-chan', { allowWhilePaused: true, allowDuringRest: true }), true);
+    assert.equal(await sender.send('lucy daily', 'Daily', 'rest-chan', { allowDuringRest: true }), true);
+    assert.equal(await sender.send('lucy rep', 'Cookie', 'rest-chan', { allowDuringRest: true }), true);
+    assert.deepEqual(sent, ['lhb 1D', 'lucy daily', 'lucy rep']);
+});
+
 test('Auto Adventure started during rest is deferred until rest ends', async () => {
     const sent = [];
     const state = { rest: { active: true } };

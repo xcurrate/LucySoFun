@@ -91,7 +91,7 @@ module.exports = function createDailyManager(state, configManager, commandSender
             return false;
         }
 
-        const sent = await commandSender.send(cfg.command, 'Daily', channelId);
+        const sent = await commandSender.send(cfg.command, 'Daily', channelId, { allowDuringRest: true });
         if (sent) {
             state.daily.lastRunAt = Date.now();
             // Tandai tanggal WIB supaya tidak dobel pada hari yang sama.

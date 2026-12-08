@@ -62,7 +62,7 @@ module.exports = function createCookieManager(state, configManager, commandSende
         }
 
         const command = buildCookieCommand(cfg);
-        const sent = await commandSender.send(command, 'Cookie', channelId);
+        const sent = await commandSender.send(command, 'Cookie', channelId, { allowDuringRest: true });
         if (sent) {
             state.cookie.lastRunAt = Date.now();
             state.config.settings.cookie = { ...(state.config.settings.cookie || {}), lastRunDate: wibDateKey() };
