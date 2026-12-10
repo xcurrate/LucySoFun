@@ -31,11 +31,14 @@ function setup({ config = {}, ready = true } = {}) {
 
 test('normalizes Huntbot2 settings, free-form duration, and upgrade options', () => {
     assert.deepEqual(Huntbot2.normalizeSettings({ enabled: true, channelId: '123', duration: '5m', sellAnimals: true, upgradeEnabled: true, upgradeGain: '2D' }), {
-        enabled: true, channelId: '123', duration: '5M', sellAnimals: true, upgradeEnabled: true, upgradeGain: '2D'
+        enabled: true, channelId: '123', duration: '5M', sellAnimals: true, keepAnimals: false, upgradeEnabled: true, upgradeGain: '2D'
     });
     assert.equal(Huntbot2.normalizeSettings({ duration: '3D' }).duration, '3D');
     assert.equal(Huntbot2.normalizeSettings({ duration: 'not-a-duration' }).duration, '1D');
     assert.equal(Huntbot2.normalizeSettings({ upgradeEnabled: true, upgradeGain: 'invalid gain' }).upgradeEnabled, false);
+    // Mode simpan hewan menang atas mode jual.
+    assert.equal(Huntbot2.normalizeSettings({ keepAnimals: true, sellAnimals: true }).keepAnimals, true);
+    assert.equal(Huntbot2.normalizeSettings({ keepAnimals: true, sellAnimals: true }).sellAnimals, false);
 });
 test('parses Lucy Huntbot return time', () => {
     assert.equal(Huntbot2.parseReturnTime('BEEP BOOP. dzula AKU AKAN KEMBALI DALAM 1M DENGAN 1 HEWAN'), '1M');
@@ -93,4 +96,30 @@ test('rutinitas startup mengirim lhb walau akun pause', async () => {
 test('rutinitas startup dilewati saat fitur nonaktif atau channel kosong', () => {
     assert.equal(setup({ config: { enabled: false } }).manager.start({ delayMs: 0 }), false);
     assert.equal(setup({ config: { channelId: '' } }).manager.start({ delayMs: 0 }), false);
+});
+
+test('mode simpan hewan: tidak mengirim lsell/lsac dan lanjut hunt', async () => {
+    const { manager, sent } = setup({ config: { keepAnimals: true } });
+    assert.equal(await manager.handle(lucyMessage('Beep boop. aku kembali')), true);
+    assert.ok(!sent.some(item => item.cmd === 'lsac all' || item.cmd === 'lsell all'), 'tidak boleh sell/sacrifice');
+    await new Promise(resolve => setTimeout(resolve, 3500));
+    assert.ok(sent.some(item => item.cmd === 'lhb 1D'), 'lanjut hunt berikutnya');
+    manager.stop();
+});
+
+test('mode simpan hewan: konfirmasi sacrifice/jual diabaikan', async () => {
+    const { manager } = setup({ config: { keepAnimals: true } });
+    const clicked = [];
+    const sacMsg = lucyMessage('Konfirmasi pengorbanan rank', {
+        components: [{ components: [{ custom_id: 'sac_confirm', disabled: false }] }],
+        clickButton: async (id) => clicked.push(id)
+    });
+    assert.equal(await manager.handle(sacMsg), false);
+    const sellMsg = lucyMessage('Konfirmasi jual rank', {
+        components: [{ components: [{ custom_id: 'sell_confirm', disabled: false }] }],
+        clickButton: async (id) => clicked.push(id)
+    });
+    assert.equal(await manager.handle(sellMsg), false);
+    assert.deepEqual(clicked, []);
+    manager.stop();
 });

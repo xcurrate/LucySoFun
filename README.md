@@ -9,7 +9,7 @@ LucySoFun adalah selfbot Discord yang dikhususkan sepenuhnya untuk **Lucy** — 
 - 🐲 **Auto Boss2** — deteksi kemunculan boss, auto-fight, konfirmasi tiket Guild, dan status tiket.
 - 💎 **Auto Use Gems** — pemakaian otomatis lootbox/gems berdasarkan prioritas dan tier.
 - 🗺️ **Auto Adventure** — loop adventure (`ladv`) mandiri dengan dukungan pause saat memilih map.
-- 🤖 **Huntbot2** — automasi huntbot Lucy.
+- 🤖 **Huntbot2** — automasi huntbot Lucy (mode jual hewan, simpan hewan, atau sacrifice).
 - 🐾 **Monster Catcher** — mengetik otomatis kode 6 karakter (huruf kapital + angka) dari gambar sensor (OCR via `TooEz2.js`) dan menyelesaikan siklus catch.
 - 🔊 **Voice Channel** — bergabung/keluar voice channel secara otomatis (dan via perintah `vjoin`/`vleave`).
 - 🧩 **Custom Commands** — 3 loop perintah kustom dengan delay, count, dan channel masing-masing.

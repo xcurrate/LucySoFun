@@ -4,7 +4,7 @@ const log = require('../../logger');
 const { accountPrefix, randomInt, sleep } = require('../utils');
 const TooEz = require('./TooEz');
 
-const DEFAULTS = { enabled: false, channelId: '', duration: '1D', sellAnimals: false, upgradeEnabled: false, upgradeGain: '' };
+const DEFAULTS = { enabled: false, channelId: '', duration: '1D', sellAnimals: false, keepAnimals: false, upgradeEnabled: false, upgradeGain: '' };
 const DURATION_PATTERN = /^\d+[MHD]$/i;
 const GAIN_PATTERN = /^[A-Za-z0-9_-]+$/;
 const RETURN_TIME_PATTERN = /AKU AKAN KEMBALI DALAM\s+(.+?)\s+DENGAN\b/i;
@@ -24,11 +24,14 @@ function normalizeSettings(raw = {}) {
     const duration = DURATION_PATTERN.test(inputDuration) ? inputDuration : DEFAULTS.duration;
     const rawGain = String(raw.upgradeGain || '').trim();
     const upgradeGain = GAIN_PATTERN.test(rawGain) ? rawGain : '';
+    const keepAnimals = raw.keepAnimals === true;
     return {
         enabled: raw.enabled === true,
         channelId: String(raw.channelId || '').trim(),
         duration,
-        sellAnimals: raw.sellAnimals === true,
+        // Mode simpan hewan menang atas mode jual.
+        sellAnimals: keepAnimals ? false : raw.sellAnimals === true,
+        keepAnimals,
         upgradeEnabled: raw.upgradeEnabled === true && !!upgradeGain,
         upgradeGain
     };
@@ -227,17 +230,23 @@ module.exports = function createHuntbot2Manager(state, commandSender) {
             }
             if (lower.includes('konfirmasi pengorbanan rank')) {
                 if (markHandled(msg)) return false;
+                if (cfg.keepAnimals) { log.info(prefix() + 'Mode simpan hewan aktif; konfirmasi sacrifice diabaikan.'); return false; }
                 if (cfg.sellAnimals) { log.info(prefix() + 'Mode jual aktif; konfirmasi sacrifice diabaikan.'); return false; }
                 return clickConfirm(msg, 'sac_confirm', 'pengorbanan');
             }
             if (lower.includes('konfirmasi jual rank')) {
                 if (markHandled(msg)) return false;
+                if (cfg.keepAnimals) { log.info(prefix() + 'Mode simpan hewan aktif; konfirmasi jual diabaikan.'); return false; }
                 if (!cfg.sellAnimals) { log.info(prefix() + 'Mode sacrifice aktif; konfirmasi jual diabaikan.'); return false; }
                 return clickConfirm(msg, 'sell_confirm', 'penjualan');
             }
             if (lower.includes('beep boop. aku kembali')) {
                 if (markHandled(msg)) return false;
-                if (cfg.sellAnimals) {
+                if (cfg.keepAnimals) {
+                    pendingAction = null;
+                    log.info(prefix() + 'Huntbot kembali; mode simpan hewan aktif, tidak menjual/mensacrifice.');
+                    scheduleHunt(randomInt(2000, 3000));
+                } else if (cfg.sellAnimals) {
                     pendingAction = 'sell';
                     if (!await sendCommand('lsell all')) pendingAction = null;
                     log.info(prefix() + 'Huntbot kembali; mode jual aktif, sacrifice dilewati.');

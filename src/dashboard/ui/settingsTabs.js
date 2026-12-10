@@ -464,6 +464,8 @@ ${renderRestSettings(config.settings?.rest)}
                             <div class="input-hint">Automasi Huntbot Lucy berjalan mandiri.</div>
                             <div class="toggle-row"><span>Aktifkan Huntbot2</span><input type="checkbox" name="hb2Enabled" ${config.settings?.huntbot2?.enabled ? 'checked' : ''}></div>
                             <div class="toggle-row"><span>Jual hewan (lewati sacrifice)</span><input type="checkbox" name="hb2SellAnimals" ${config.settings?.huntbot2?.sellAnimals ? 'checked' : ''}></div>
+                            <div class="toggle-row"><span>Simpan hewan (jangan jual/sacrifice)</span><input type="checkbox" name="hb2KeepAnimals" ${config.settings?.huntbot2?.keepAnimals ? 'checked' : ''}></div>
+                            <div class="input-hint">Mode <strong>Simpan hewan</strong>: bot tidak mengirim <code>lsell all</code> maupun <code>lsac all</code> — hewan dibiarkan di inventory, lalu lanjut hunt berikutnya. Mode ini menang atas "Jual hewan".</div>
                             <label>Channel ID Lucy (command & notifikasi DM)</label>
                             <input type="text" name="hb2ChannelId" value="${escapeHtml(config.settings?.huntbot2?.channelId || '')}" placeholder="Discord Channel ID">
                             <label>Durasi Hunt (contoh: 1D, 1H, 30M)</label>
