@@ -200,3 +200,91 @@ test('Auto Adventure memakai runLucyClick (antrian klik cepat) bila tersedia', a
     assert.deepEqual(clicks, ['adv:explore|fast']);
     manager.stop();
 });
+
+test('Auto Adventure memilih Bertarung saat bertemu lawan', async () => {
+    const { manager } = createManager();
+    const clicks = [];
+    const handled = await manager.handle(targetMessage({
+        components: [{ components: [
+            { custom_id: 'adv:fight|enc', label: 'Bertarung', disabled: false },
+            { custom_id: 'adv:flee|enc', label: 'Kabur', disabled: false }
+        ] }],
+        clickButton: async id => { clicks.push(id); return { content: '' }; }
+    }));
+
+    assert.equal(handled, true);
+    assert.deepEqual(clicks, ['adv:fight|enc']);
+    manager.stop();
+});
+
+test('Auto Adventure memilih Kabur saat lawan sudah pindah/pergi', async () => {
+    const { manager } = createManager();
+    const clicks = [];
+    await manager.handle(targetMessage({
+        components: [{ components: [
+            { custom_id: 'adv:fight|enc', label: 'Bertarung', disabled: false },
+            { custom_id: 'adv:flee|enc', label: 'Kabur', disabled: false }
+        ] }],
+        clickButton: async id => {
+            clicks.push(id);
+            return id.startsWith('adv:fight')
+                ? { content: '🚫 **|** Lawan sudah pindah lokasi atau pergi!' }
+                : undefined;
+        }
+    }));
+
+    assert.deepEqual(clicks, ['adv:fight|enc', 'adv:flee|enc']);
+    manager.stop();
+});
+
+test('Auto Adventure klik Lokasi setelah hasil battle', async () => {
+    const { manager } = createManager();
+    const clicks = [];
+    await manager.handle(targetMessage({
+        components: [{ components: [
+            { custom_id: 'adv:hub|res', label: 'Lokasi', disabled: false },
+            { custom_id: 'adv:map|res', label: 'Peta', disabled: false }
+        ] }],
+        clickButton: async id => clicks.push(id)
+    }));
+
+    assert.deepEqual(clicks, ['adv:hub|res']);
+    manager.stop();
+});
+
+test('Auto Adventure menyimpan sisa langkah dan waktu reset', async () => {
+    const { manager, state } = createManager();
+    await manager.handle(targetMessage({
+        content: 'Sylvaris\n🧭 Sisa langkah **57/100**\nReset <t:1797008400:R>'
+    }));
+
+    assert.equal(state.config.settings.adventure.stepsLeft, 57);
+    assert.equal(state.config.settings.adventure.stepsMax, 100);
+    assert.equal(state.config.settings.adventure.resetAt, 1797008400 * 1000);
+    manager.stop();
+});
+
+test('Auto Adventure lanjut otomatis setelah restart bila langkah tersisa', async () => {
+    const { manager, state, sent } = createManager();
+    state.config.settings = { adventure: { enabled: true, channelId: 'channel-id', route: 'safe', stepsLeft: 57, resetAt: Date.now() + 60000 } };
+
+    const started = await manager.start();
+
+    assert.equal(started, true);
+    assert.ok(sent.some(args => args[0] === 'ladv'));
+    manager.stop();
+});
+
+test('Auto Adventure menunggu reset lalu mulai otomatis bila langkah habis', async () => {
+    const { manager, state, sent } = createManager();
+    state.config.settings = { adventure: { enabled: true, channelId: 'channel-id', route: 'safe', stepsLeft: 0, resetAt: Date.now() + 60 } };
+    state.adventureResetBufferMs = 0;
+
+    const started = await manager.start();
+
+    assert.equal(started, false);
+    assert.deepEqual(sent, []);
+    await new Promise(resolve => setTimeout(resolve, 200));
+    assert.ok(sent.some(args => args[0] === 'ladv'), 'harus mulai lagi setelah reset');
+    manager.stop();
+});

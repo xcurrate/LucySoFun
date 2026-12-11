@@ -7,6 +7,9 @@ const NEXT_ADVENTURE_DELAY_MIN_MS = 1000;
 const NEXT_ADVENTURE_DELAY_MAX_MS = 3000;
 const TOO_FAST_WAIT_MS = 4000;
 const CLICK_DEDUPE_MS = 5000;
+const DEFAULT_FIGHT_FALLBACK_MS = 120000;
+const DEFAULT_RESET_BUFFER_MS = 5000;
+const OPPONENT_GONE_TEXT = /lawan sudah pindah lokasi atau pergi/i;
 
 const collectComponentTexts = (node, output = []) => {
     if (!node || typeof node !== 'object') return output;
@@ -40,6 +43,17 @@ const messageText = (msg) => {
         .join('\n');
 };
 
+const interactionText = (result) => {
+    if (!result) return '';
+    return String(
+        result.content
+        || result.message?.content
+        || result.data?.content
+        || result.d?.content
+        || ''
+    );
+};
+
 module.exports = (state, configManager, commandSender) => ({
     getSettings() {
         const settings = configManager.getAdventureSettings() || {};
@@ -48,6 +62,39 @@ module.exports = (state, configManager, commandSender) => ({
             channelId: String(settings.channelId || '').trim(),
             route: settings.route === 'bold' ? 'bold' : 'safe'
         };
+    },
+
+    adventureConfig() {
+        state.config = state.config || {};
+        state.config.settings = state.config.settings || {};
+        state.config.settings.adventure = state.config.settings.adventure || { enabled: false, channelId: '', route: 'safe' };
+        return state.config.settings.adventure;
+    },
+
+    persistAdventureState(patch) {
+        const adv = this.adventureConfig();
+        Object.assign(adv, patch, { updatedAt: Date.now() });
+        try {
+            if (typeof configManager.save === 'function') configManager.save();
+        } catch (error) {
+            log.warn(`${accountPrefix(state)}Gagal simpan state Adventure: ${error.message}`);
+        }
+    },
+
+    fightFallbackMs() {
+        const value = Number(state.adventureFightFallbackMs);
+        return Number.isFinite(value) && value >= 0 ? value : DEFAULT_FIGHT_FALLBACK_MS;
+    },
+
+    resetBufferMs() {
+        const value = Number(state.adventureResetBufferMs);
+        return Number.isFinite(value) && value >= 0 ? value : DEFAULT_RESET_BUFFER_MS;
+    },
+
+    clickRunner() {
+        return typeof commandSender.runLucyClick === 'function'
+            ? commandSender.runLucyClick.bind(commandSender)
+            : commandSender.runLucyAction.bind(commandSender);
     },
 
     findButton(obj, targetId) {
@@ -118,12 +165,45 @@ module.exports = (state, configManager, commandSender) => ({
 
         if (state.adventureActive && !restart) return true;
 
+        const adv = this.adventureConfig();
+        const now = Date.now();
+        let stepsLeft = Number.isFinite(adv.stepsLeft) ? adv.stepsLeft : null;
+        let resetAt = Number.isFinite(adv.resetAt) ? adv.resetAt : null;
+
+        // Reset sudah lewat -> langkah dianggap penuh lagi.
+        if (resetAt && resetAt <= now) {
+            stepsLeft = null;
+            resetAt = null;
+            this.persistAdventureState({ stepsLeft: null, resetAt: null });
+        }
+
+        // Langkah habis dan reset belum tiba -> jadwalkan mulai otomatis saat reset.
+        if (stepsLeft === 0 && resetAt && resetAt > now) {
+            this.stopTimer();
+            state.adventurePaused = false;
+            state.adventureActive = false;
+            this.scheduleResetStart(resetAt - now + this.resetBufferMs());
+            log.info(`${accountPrefix(state)}⏳ Adventure langkah habis; menunggu reset ${new Date(resetAt).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })} WIB.`);
+            return false;
+        }
+
         this.stopTimer();
         state.adventurePaused = false;
         state.adventureActive = true;
         const sent = await this.sendAdventureCommand();
         if (!sent) state.adventureActive = false;
         return sent;
+    },
+
+    scheduleResetStart(delayMs) {
+        if (state.adventureResetTimer) clearTimeout(state.adventureResetTimer);
+        state.adventureResetTimer = setTimeout(() => {
+            state.adventureResetTimer = null;
+            if (!this.getSettings().enabled || state.rest?.active) return;
+            this.persistAdventureState({ stepsLeft: null, resetAt: null });
+            log.info(`${accountPrefix(state)}🔄 Reset langkah Adventure tiba; memulai lagi.`);
+            this.start({ restart: true }).catch(error => log.error(`${accountPrefix(state)}Gagal memulai Adventure setelah reset: ${error.message}`));
+        }, Math.max(0, delayMs));
     },
 
     stopTimer() {
@@ -133,11 +213,19 @@ module.exports = (state, configManager, commandSender) => ({
 
     stop() {
         this.stopTimer();
+        if (state.adventureResetTimer) clearTimeout(state.adventureResetTimer);
+        state.adventureResetTimer = null;
+        this.cancelEncounterTimer();
         state.adventureResumeAfterRest = false;
         state.adventurePaused = false;
         state.adventureProcessing = false;
         state.adventureActive = false;
         state.adventureLastClick = null;
+    },
+
+    cancelEncounterTimer() {
+        if (state.adventureEncounter?.timer) clearTimeout(state.adventureEncounter.timer);
+        state.adventureEncounter = null;
     },
 
     pauseForMap() {
@@ -183,16 +271,69 @@ module.exports = (state, configManager, commandSender) => ({
         state.adventureLastClick = { id: buttonId, at: now };
         // Klik = interaction, bukan command teks. Pakai antrian klik terpisah
         // supaya tidak menunggu cooldown/antrian command (terasa lebih cepat).
-        const run = typeof commandSender.runLucyClick === 'function'
-            ? commandSender.runLucyClick.bind(commandSender)
-            : commandSender.runLucyAction.bind(commandSender);
-        run(async () => {
+        this.clickRunner()(async () => {
             const waited = Date.now() - now;
             if (waited > 250) log.info(`${accountPrefix(state)}⏱️ Adventure click tertunda ${waited}ms (antrian).`);
             await msg.clickButton(buttonId);
         }).catch(error => {
             log.error(`${accountPrefix(state)}Adventure click error: ${error.message}`);
         });
+        return true;
+    },
+
+    scheduleFleeFallback(msg, fleeButton) {
+        this.cancelEncounterTimer();
+        if (!fleeButton) return;
+        const timer = setTimeout(() => {
+            state.adventureEncounter = null;
+            if (!this.getSettings().enabled || state.rest?.active) return;
+            log.warn(`${accountPrefix(state)}⚠️ Pertarungan tidak selesai; memilih Kabur.`);
+            this.clickFlee(msg, fleeButton).catch(error => log.error(`${accountPrefix(state)}Gagal klik Kabur: ${error.message}`));
+        }, this.fightFallbackMs());
+        state.adventureEncounter = { messageId: msg.id, timer, fleeButton };
+    },
+
+    async clickFlee(msg, fleeButton) {
+        if (!fleeButton || fleeButton.disabled === true) return false;
+        const fleeId = fleeButton.custom_id || fleeButton.customId;
+        const now = Date.now();
+        if (state.adventureLastClick?.id === fleeId && now - state.adventureLastClick.at < CLICK_DEDUPE_MS) return false;
+        state.adventureLastClick = { id: fleeId, at: now };
+        try {
+            await this.clickRunner()(() => msg.clickButton(fleeId));
+            log.success(`${accountPrefix(state)}🏃 ACTION: Kabur.`);
+            return true;
+        } catch (error) {
+            log.error(`${accountPrefix(state)}Gagal klik Kabur: ${error.message}`);
+            return false;
+        }
+    },
+
+    async clickFight(msg, fightButton, fleeButton) {
+        if (!fightButton || fightButton.disabled === true) return this.clickFlee(msg, fleeButton);
+        const fightId = fightButton.custom_id || fightButton.customId;
+        const now = Date.now();
+        if (state.adventureLastClick?.id === fightId && now - state.adventureLastClick.at < CLICK_DEDUPE_MS) return false;
+        state.adventureLastClick = { id: fightId, at: now };
+
+        let result = null;
+        try {
+            result = await this.clickRunner()(() => msg.clickButton(fightId));
+            log.success(`${accountPrefix(state)}⚔️ ACTION: Bertarung.`);
+        } catch (error) {
+            log.warn(`${accountPrefix(state)}Klik Bertarung gagal: ${error.message}`);
+        }
+
+        // Ephemeral "Lawan sudah pindah lokasi atau pergi!" -> pilih Kabur.
+        if (OPPONENT_GONE_TEXT.test(interactionText(result))) {
+            log.info(`${accountPrefix(state)}Lawan sudah pergi; memilih Kabur.`);
+            this.cancelEncounterTimer();
+            await this.clickFlee(msg, fleeButton);
+            return true;
+        }
+
+        // Pertarungan berjalan; fallback Kabur bila tidak ada hasil dalam waktu lama.
+        this.scheduleFleeFallback(msg, fleeButton);
         return true;
     },
 
@@ -234,6 +375,28 @@ module.exports = (state, configManager, commandSender) => ({
 
             const stepsMatch = text.match(/Sisa langkah\s*\*{0,2}\s*(\d+)\s*\/\s*(\d+)/i);
             const stepsLeft = stepsMatch ? Number(stepsMatch[1]) : null;
+            const stepsMax = stepsMatch ? Number(stepsMatch[2]) : null;
+            const resetMatch = text.match(/Reset\s*<t:(\d+):R>/i);
+            const resetAt = resetMatch ? Number(resetMatch[1]) * 1000 : null;
+
+            // Simpan sisa langkah + waktu reset agar bisa lanjut otomatis setelah restart.
+            if (stepsLeft !== null) {
+                const adv = this.adventureConfig();
+                if (adv.stepsLeft !== stepsLeft || (resetAt && adv.resetAt !== resetAt)) {
+                    this.persistAdventureState({ stepsLeft, stepsMax, resetAt: resetAt || adv.resetAt || null });
+                }
+                if (stepsLeft > 0 && state.adventureResetTimer) {
+                    clearTimeout(state.adventureResetTimer);
+                    state.adventureResetTimer = null;
+                }
+            }
+
+            // Encounter sudah selesai (tidak ada fight/flee) -> batalkan fallback Kabur.
+            if (state.adventureEncounter?.messageId === msg.id) {
+                const stillEncounter = this.findButtonByPrefix(msg.components, 'adv:fight')
+                    || this.findButtonByPrefix(msg.components, 'adv:flee');
+                if (!stillEncounter) this.cancelEncounterTimer();
+            }
 
             // Tombol Eksplor / Eksplor Lagi (custom_id: adv:explore|<uuid>)
             const exploreButton = this.findButtonByPrefix(msg.components, 'adv:explore');
@@ -241,6 +404,12 @@ module.exports = (state, configManager, commandSender) => ({
                 if (exploreButton.disabled === true || stepsLeft === 0) {
                     this.stopTimer();
                     state.adventureActive = false;
+                    this.persistAdventureState({ stepsLeft: stepsLeft === null ? 0 : stepsLeft });
+                    const adv = this.adventureConfig();
+                    const reset = resetAt || (Number.isFinite(adv.resetAt) ? adv.resetAt : null);
+                    if (reset && reset > Date.now()) {
+                        this.scheduleResetStart(reset - Date.now() + this.resetBufferMs());
+                    }
                     log.warn(`${accountPrefix(state)}⛔ Adventure selesai (explore disabled / langkah habis).`);
                     return true;
                 }
@@ -250,11 +419,32 @@ module.exports = (state, configManager, commandSender) => ({
                 return true;
             }
 
+            // Encounter: Bertarung / Kabur
+            const fightButton = this.findButtonByPrefix(msg.components, 'adv:fight');
+            const fleeButton = this.findButtonByPrefix(msg.components, 'adv:flee');
+            if (fightButton || fleeButton) {
+                if (fightButton && fightButton.disabled !== true) {
+                    await this.clickFight(msg, fightButton, fleeButton);
+                } else if (fleeButton) {
+                    await this.clickFlee(msg, fleeButton);
+                }
+                return true;
+            }
+
             // Pilihan rute (custom_id: adv:route:<uuid>:safe|bold)
             const routeButton = this.findRouteButton(msg.components, this.getSettings().route);
             if (routeButton && routeButton.disabled !== true) {
                 if (this.clickOnce(msg, routeButton)) {
                     log.success(`${accountPrefix(state)}🗺️ ACTION: pilih rute ${routeButton.label || routeButton.custom_id || ''}.`);
+                }
+                return true;
+            }
+
+            // Hasil battle / lokasi: klik Lokasi agar kembali ke Eksplor Lagi.
+            const hubButton = this.findButtonByPrefix(msg.components, 'adv:hub');
+            if (hubButton && hubButton.disabled !== true) {
+                if (this.clickOnce(msg, hubButton)) {
+                    log.success(`${accountPrefix(state)}📍 ACTION: Lokasi (kembali ke eksplor).`);
                 }
                 return true;
             }
