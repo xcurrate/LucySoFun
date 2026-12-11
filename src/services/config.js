@@ -10,7 +10,8 @@ const { resolveBaseDir } = require('../appPaths');
 const ensureRuntimeShape = (config = {}) => {
     config.settings = config.settings || {};
     config.settings.voice = config.settings.voice || { enabled: false, channelId: '' };
-    config.settings.adventure = config.settings.adventure || { enabled: false, channelId: '' };
+    config.settings.adventure = config.settings.adventure || { enabled: false, channelId: '', route: 'safe' };
+    if (config.settings.adventure.route !== 'bold') config.settings.adventure.route = 'safe';
     delete config.settings.adventure.guildId;
     delete config.settings.adventure.targetId;
     config.settings.lucyControl = config.settings.lucyControl || { start: 'lucy start', pause: 'lucy pause', allowIds: [], dynamicChannel: false };
@@ -63,7 +64,8 @@ module.exports = (state) => {
         const adventure = state.config.settings?.adventure || {};
         return {
             enabled: adventure.enabled === true,
-            channelId: String(adventure.channelId || '').trim()
+            channelId: String(adventure.channelId || '').trim(),
+            route: adventure.route === 'bold' ? 'bold' : 'safe'
         };
     },
 

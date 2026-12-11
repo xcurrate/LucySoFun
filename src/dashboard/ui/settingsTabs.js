@@ -447,6 +447,12 @@ ${renderRestSettings(config.settings?.rest)}
                             </div>
                             <label>Adventure Channel ID</label>
                             <input type="text" name="adventureChannelId" value="${escapeHtml(adventure.channelId || '')}" placeholder="Channel ID">
+                            <label>Rute saat ada pilihan</label>
+                            <select name="adventureRoute">
+                                <option value="safe" ${(adventure.route || 'safe') === 'safe' ? 'selected' : ''}>Rute Aman (80%)</option>
+                                <option value="bold" ${adventure.route === 'bold' ? 'selected' : ''}>Rute Berani</option>
+                            </select>
+                            <div class="input-hint">Saat Lucy menampilkan pilihan rute, bot memilih rute ini.</div>
                             <div class="action-group" style="margin-top: 12px;">
                                 <button type="submit" name="action" value="adventureStart" class="btn btn-start">▶ AUTO ADVENTURE ON</button>
                                 <button type="submit" name="action" value="adventureStop" class="btn btn-pause">⏸ AUTO ADVENTURE OFF</button>

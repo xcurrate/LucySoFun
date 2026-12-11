@@ -76,7 +76,8 @@ module.exports = function createConfigManager({ configPath, fileService, CONSTAN
         config.settings.cookie = normalizeCookieSettings(config.settings.cookie);
         config.settings.blackjack = normalizeBlackjackSettings(config.settings.blackjack);
         config.settings.rest = normalizeRestSettings(config.settings.rest);
-        config.settings.adventure = config.settings.adventure || { enabled: false, channelId: '' };
+        config.settings.adventure = config.settings.adventure || { enabled: false, channelId: '', route: 'safe' };
+        if (config.settings.adventure.route !== 'bold') config.settings.adventure.route = 'safe';
         delete config.settings.adventure.guildId;
         delete config.settings.adventure.targetId;
         config.settings.messageDebug = config.settings.messageDebug || { enabled: false, targetId: '', channelId: '' };
@@ -241,6 +242,9 @@ module.exports = function createConfigManager({ configPath, fileService, CONSTAN
             channelId: hasField('adventureChannelId')
                 ? String(body.adventureChannelId || '').trim()
                 : String(previousAdventure.channelId || ''),
+            route: hasField('adventureRoute')
+                ? (String(body.adventureRoute || '').toLowerCase() === 'bold' ? 'bold' : 'safe')
+                : (previousAdventure.route === 'bold' ? 'bold' : 'safe'),
             enabled: adventureFormPresent
                 ? this.toBool(body.adventureEnabled)
                 : previousAdventure.enabled === true

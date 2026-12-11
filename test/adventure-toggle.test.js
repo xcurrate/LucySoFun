@@ -24,6 +24,25 @@ test('Auto Adventure has an on/off checkbox in the dashboard', () => {
     assert.match(html, /name="adventurePresent" value="true"/);
     assert.match(html, /name="adventureEnabled" checked/);
     assert.match(html, /name="adventureChannelId" value="chan-adv"/);
+    assert.match(html, /name="adventureRoute"/);
+    assert.match(html, /value="safe" selected/);
+});
+
+test('dashboard save persists the Auto Adventure route', () => {
+    const { configManager, config } = createConfig();
+
+    configManager.applySave(config, {
+        adventurePresent: 'true',
+        adventureChannelId: 'chan-adv',
+        adventureRoute: 'bold'
+    });
+    assert.equal(config.settings.adventure.route, 'bold');
+
+    configManager.applySave(config, {
+        adventurePresent: 'true',
+        adventureChannelId: 'chan-adv'
+    });
+    assert.equal(config.settings.adventure.route, 'bold', 'route dipertahankan saat field tidak dikirim');
 });
 
 test('dashboard save persists the Auto Adventure checkbox', () => {

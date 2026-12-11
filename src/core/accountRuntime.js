@@ -87,7 +87,8 @@ const ensureRuntimeShape = (config = {}) => {
     config.settings.cookie = normalizeCookieSettings(config.settings.cookie);
     config.settings.blackjack = normalizeBlackjackSettings(config.settings.blackjack);
     config.settings.rest = normalizeRestSettings(config.settings.rest);
-    config.settings.adventure = config.settings.adventure || { enabled: false, channelId: '' };
+    config.settings.adventure = config.settings.adventure || { enabled: false, channelId: '', route: 'safe' };
+    if (config.settings.adventure.route !== 'bold') config.settings.adventure.route = 'safe';
     delete config.settings.adventure.guildId;
     delete config.settings.adventure.targetId;
     config.settings.messageDebug = config.settings.messageDebug || { enabled: false, targetId: '', channelId: '' };
@@ -186,7 +187,8 @@ const createRuntimeConfigManager = (state, filePath) => ({
         const adventure = state.config.settings?.adventure || {};
         return {
             enabled: adventure.enabled === true,
-            channelId: String(adventure.channelId || '').trim()
+            channelId: String(adventure.channelId || '').trim(),
+            route: adventure.route === 'bold' ? 'bold' : 'safe'
         };
     },
 

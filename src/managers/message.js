@@ -91,6 +91,9 @@ module.exports = (state, configManager, emergencyHandler, loopManager, commandSe
             if (monsterCatcherManager && typeof monsterCatcherManager.handle === 'function') {
                 await monsterCatcherManager.handle(msg);
             }
+            // Adventure sekarang meng-edit pesan yang sama tiap langkah, jadi
+            // update pesan juga harus diproses (bukan hanya pesan baru).
+            if (adventureManager) await adventureManager.handle(msg);
         } catch (error) {
             log.error(`${accountPrefix(state)}Gagal memproses edit pesan: ${error.message}`);
         }
