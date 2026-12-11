@@ -128,3 +128,25 @@ test('describeRestStatus reports disabled state', () => {
     manager.tick();
     assert.deepEqual(describeRestStatus(manager.getStatus()), ['⏹ Istirahat nonaktif.']);
 });
+
+test('budget habis: status tidak menunjuk sesi berikutnya', () => {
+    const rest = { budget: { enabled: true, maxMinutes: 60, minSessionMinutes: 10, maxSessionMinutes: 20 } };
+    const { manager, state, setNow } = setup(rest, wib(0));
+    manager.tick();
+
+    // Simulasikan budget sudah terpakai penuh.
+    state.rest.plan.usedMs = state.rest.plan.maxMs;
+    state.rest.budgetActiveSince = null;
+    setNow(wib(0, 30));
+    manager.tick();
+
+    const status = manager.getStatus();
+    assert.equal(status.budget.exhausted, true);
+    assert.equal(status.nextStart, null);
+    assert.deepEqual(status.budget.sessions.filter(s => s.start > wib(0, 30)), []);
+
+    const lines = describeRestStatus(status);
+    assert.ok(lines.some(line => /Batas 24 jam tercapai/.test(line)), lines.join('\n'));
+    assert.ok(lines.some(line => /Sesi acak: - \(batas 24 jam tercapai\)/.test(line)), lines.join('\n'));
+    manager.stop();
+});

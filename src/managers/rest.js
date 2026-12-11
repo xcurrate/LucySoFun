@@ -219,9 +219,19 @@ const createRestManager = (state, configManager, hooks = {}, options = {}) => {
         const plan = ensurePlan(budget, ts);
         if (!plan) return { active: false };
         const leftMs = plan.maxMs - usedBudgetMs(ts);
+        if (leftMs <= 0) {
+            // Budget habis: buang sesi yang belum berjalan agar status tidak
+            // menampilkan "istirahat berikutnya" yang sebenarnya sudah tidak ada.
+            const future = plan.sessions.filter(s => s.end > ts);
+            if (future.length) {
+                plan.sessions = plan.sessions.filter(s => s.end <= ts);
+                persistPlan();
+            }
+            return { active: false, nextStart: null, exhausted: true };
+        }
         const session = plan.sessions.find(s => ts >= s.start && ts < s.end);
         const next = plan.sessions.find(s => s.start > ts);
-        if (!session || leftMs <= 0) return { active: false, nextStart: next ? next.start : null };
+        if (!session) return { active: false, nextStart: next ? next.start : null };
         const sessionStart = rest.budgetActiveSince ?? ts;
         return { active: true, until: Math.min(session.end, sessionStart + (plan.maxMs - plan.usedMs)) };
     };
@@ -302,6 +312,7 @@ const createRestManager = (state, configManager, hooks = {}, options = {}) => {
                     windowEnd: plan.windowEnd,
                     maxMs: plan.maxMs,
                     usedMs: usedBudgetMs(ts),
+                    exhausted: usedBudgetMs(ts) >= plan.maxMs,
                     plannedMs: plan.sessions.reduce((sum, s) => sum + (s.end - s.start), 0),
                     sessions: plan.sessions.map(s => ({ ...s }))
                 } : { enabled: settings.budget.enabled }
@@ -317,17 +328,23 @@ const describeRestStatus = (status) => {
     if (!status) return ['Runtime akun belum berjalan.'];
     if (!status.enabled) return ['⏹ Istirahat nonaktif.'];
     const lines = [];
+    const budget = status.budget || {};
     if (status.active) {
         const reasons = status.reasons.map(r => REASON_LABELS[r] || r).join(' + ');
         lines.push(`😴 Sedang istirahat (${reasons}) sejak ${formatWib(status.since)}, selesai ${formatWib(status.until)} — sisa ${formatDuration(status.remainingMs)}.`);
+    } else if (budget.exhausted) {
+        lines.push(`▶ Tidak istirahat. Batas 24 jam tercapai; istirahat lagi setelah ${formatWib(budget.windowEnd)}.`);
     } else {
         lines.push(`▶ Tidak istirahat. Istirahat berikutnya: ${formatWib(status.nextStart)}.`);
     }
     if (status.schedule?.enabled) lines.push(`🕔 Jadwal: ${status.schedule.start} – ${status.schedule.end} WIB setiap hari.`);
-    const budget = status.budget || {};
     if (budget.enabled && Number.isFinite(budget.maxMs)) {
         lines.push(`⏳ Batas 24 jam: terpakai ${formatDuration(budget.usedMs)} dari ${formatDuration(budget.maxMs)} (periode ${formatWib(budget.windowStart)} – ${formatWib(budget.windowEnd)}).`);
-        lines.push(`🎲 Sesi acak: ${budget.sessions.map(s => `${formatWib(s.start)} – ${formatWib(s.end)}`).join(', ') || '-'}.`);
+        if (budget.exhausted) {
+            lines.push('🎲 Sesi acak: - (batas 24 jam tercapai).');
+        } else {
+            lines.push(`🎲 Sesi acak: ${budget.sessions.map(s => `${formatWib(s.start)} – ${formatWib(s.end)}`).join(', ') || '-'}.`);
+        }
     }
     return lines;
 };
