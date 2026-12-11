@@ -176,3 +176,27 @@ test('handleUpdate meneruskan pesan edit ke Adventure', async () => {
     await handler.handleUpdate({ id: 'edit-1', partial: false });
     assert.deepEqual(calls, ['edit-1']);
 });
+
+test('Auto Adventure memakai runLucyClick (antrian klik cepat) bila tersedia', async () => {
+    const state = { config: { botStatus: { running: true, paused: false } } };
+    const clicks = [];
+    let usedClickQueue = false;
+    const manager = createAdventureManager(
+        state,
+        { getAdventureSettings: () => settings },
+        {
+            send: async () => true,
+            runLucyAction: async () => { throw new Error('runLucyAction tidak boleh dipakai'); },
+            runLucyClick: async action => { usedClickQueue = true; return action(); }
+        }
+    );
+
+    await manager.handle(targetMessage({
+        components: [{ components: [{ custom_id: 'adv:explore|fast', disabled: false }] }],
+        clickButton: async id => clicks.push(id)
+    }));
+
+    assert.equal(usedClickQueue, true);
+    assert.deepEqual(clicks, ['adv:explore|fast']);
+    manager.stop();
+});

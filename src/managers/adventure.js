@@ -181,7 +181,16 @@ module.exports = (state, configManager, commandSender) => ({
         const last = state.adventureLastClick;
         if (last && last.id === buttonId && now - last.at < CLICK_DEDUPE_MS) return false;
         state.adventureLastClick = { id: buttonId, at: now };
-        commandSender.runLucyAction(() => msg.clickButton(buttonId)).catch(error => {
+        // Klik = interaction, bukan command teks. Pakai antrian klik terpisah
+        // supaya tidak menunggu cooldown/antrian command (terasa lebih cepat).
+        const run = typeof commandSender.runLucyClick === 'function'
+            ? commandSender.runLucyClick.bind(commandSender)
+            : commandSender.runLucyAction.bind(commandSender);
+        run(async () => {
+            const waited = Date.now() - now;
+            if (waited > 250) log.info(`${accountPrefix(state)}⏱️ Adventure click tertunda ${waited}ms (antrian).`);
+            await msg.clickButton(buttonId);
+        }).catch(error => {
             log.error(`${accountPrefix(state)}Adventure click error: ${error.message}`);
         });
         return true;

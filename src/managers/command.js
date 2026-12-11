@@ -26,6 +26,21 @@ module.exports = (state, emergencyHandler) => ({
         }
     },
 
+    // Klik tombol (interaction) tidak perlu menunggu cooldown command teks
+    // ("Pelan-pelan dan coba lagi command-nya"), jadi pakai antrian terpisah.
+    // Tetap berurutan antar-klik agar tidak menumpuk.
+    async runLucyClick(action) {
+        const previous = state.lucyClickQueue || Promise.resolve();
+        let release;
+        state.lucyClickQueue = new Promise(resolve => { release = resolve; });
+        await previous;
+        try {
+            return await action();
+        } finally {
+            release();
+        }
+    },
+
     // Menunggu antrian aksi Lucy kosong selama `idleMs` berturut-turut. Dipakai
     // aksi prioritas rendah agar tidak menyerobot command utama yang sedang jalan.
     waitForLucyQueueIdle(idleMs = 800, maxWaitMs = 90000) {
