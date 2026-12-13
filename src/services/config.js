@@ -9,7 +9,9 @@ const { resolveBaseDir } = require('../appPaths');
 
 const ensureRuntimeShape = (config = {}) => {
     config.settings = config.settings || {};
-    config.settings.voice = config.settings.voice || { enabled: false, channelId: '' };
+    config.settings.voice = config.settings.voice || { enabled: false, channelId: '', selfMute: true, selfDeaf: false };
+    if (config.settings.voice.selfMute === undefined) config.settings.voice.selfMute = true;
+    if (config.settings.voice.selfDeaf === undefined) config.settings.voice.selfDeaf = false;
     config.settings.adventure = config.settings.adventure || { enabled: false, channelId: '', route: 'safe' };
     if (config.settings.adventure.route !== 'bold') config.settings.adventure.route = 'safe';
     delete config.settings.adventure.guildId;

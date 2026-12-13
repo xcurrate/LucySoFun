@@ -76,7 +76,9 @@ const dropOwOConfig = (config = {}) => {
 
 const ensureRuntimeShape = (config = {}) => {
     config.settings = config.settings || {};
-    config.settings.voice = config.settings.voice || { enabled: false, channelId: '' };
+    config.settings.voice = config.settings.voice || { enabled: false, channelId: '', selfMute: true, selfDeaf: false };
+    if (config.settings.voice.selfMute === undefined) config.settings.voice.selfMute = true;
+    if (config.settings.voice.selfDeaf === undefined) config.settings.voice.selfDeaf = false;
     config.settings.lucyControl = config.settings.lucyControl || { start: 'lucy start', pause: 'lucy pause', allowIds: [], dynamicChannel: false };
     if (config.settings.lucyControl.dynamicChannel === undefined) config.settings.lucyControl.dynamicChannel = false;
     config.settings.boss2 = normalizeBoss2Settings(config.settings.boss2);

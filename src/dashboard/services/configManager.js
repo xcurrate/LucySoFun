@@ -83,7 +83,9 @@ module.exports = function createConfigManager({ configPath, fileService, CONSTAN
         config.settings.messageDebug = config.settings.messageDebug || { enabled: false, targetId: '', channelId: '' };
         delete config.settings.messageDebug.guildId;
         config.settings.debug2 = config.settings.debug2 === true;
-        config.settings.voice = config.settings.voice || { enabled: false, channelId: "" };
+        config.settings.voice = config.settings.voice || { enabled: false, channelId: "", selfMute: true, selfDeaf: false };
+        if (config.settings.voice.selfMute === undefined) config.settings.voice.selfMute = true;
+        if (config.settings.voice.selfDeaf === undefined) config.settings.voice.selfDeaf = false;
         config.otherCommands = normalizeOtherCommands(config.otherCommands);
         config.fixedCommands = normalizeFixedCommands(config.fixedCommands);
 
@@ -258,6 +260,8 @@ module.exports = function createConfigManager({ configPath, fileService, CONSTAN
 
         config.settings.voice.enabled = this.toBool(body.voiceEnabled);
         config.settings.voice.channelId = body.voiceChannelId || '';
+        config.settings.voice.selfMute = this.toBool(body.voiceSelfMute);
+        config.settings.voice.selfDeaf = this.toBool(body.voiceSelfDeaf);
 
         config.settings.huntbot2 = normalizeHuntbot2Settings({
             ...config.settings.huntbot2,

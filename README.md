@@ -11,7 +11,7 @@ LucySoFun adalah selfbot Discord yang dikhususkan sepenuhnya untuk **Lucy** — 
 - 🗺️ **Auto Adventure** — loop adventure (`ladv`) mandiri dengan dukungan pause saat memilih map.
 - 🤖 **Huntbot2** — automasi huntbot Lucy (mode jual hewan, simpan hewan, atau sacrifice).
 - 🐾 **Monster Catcher** — mengetik otomatis kode 6 karakter (huruf kapital + angka) dari gambar sensor (OCR via `TooEz2.js`) dan menyelesaikan siklus catch.
-- 🔊 **Voice Channel** — bergabung/keluar voice channel secara otomatis (dan via perintah `vjoin`/`vleave`).
+- 🔊 **Voice Channel** — bergabung/keluar voice channel secara otomatis (dan via perintah `vjoin`/`vleave`), dengan opsi **Self Mute** dan **Self Deafen** saat join.
 - 🧩 **Custom Commands** — 3 loop perintah kustom dengan delay, count, dan channel masing-masing.
 - 🃏 **Blackjack** — kirim `lbj <jumlah>` / `lbj all`, lalu jawab permainan Lucy dengan 👊 (hit) atau 🛑 (stand); khusus tier Premium.
 - 🎮 **Lucy Control** — kata kunci start/pause via Discord untuk menghidupkan/mematikan seluruh fitur Lucy. Jika toggle **Channel Dinamis** (default OFF) diaktifkan, start yang dikirim di sebuah channel guild menjadikan channel itu sebagai **channel grinding** untuk sesi ini (Custom Commands + lb/lh), menimpa channel di dashboard; jika nonaktif (default) atau start dari DM, selalu memakai channel config.

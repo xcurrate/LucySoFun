@@ -9,14 +9,23 @@ module.exports = (state, configManager) => ({
         const voice = state.config.settings?.voice || {};
         return {
             enabled: voice.enabled === true,
-            channelId: voice.channelId ? String(voice.channelId).trim() : ''
+            channelId: voice.channelId ? String(voice.channelId).trim() : '',
+            selfMute: voice.selfMute !== false,
+            selfDeaf: voice.selfDeaf === true
         };
     },
 
     ensureConfig() {
         state.config.settings = state.config.settings || {};
-        state.config.settings.voice = state.config.settings.voice || { enabled: false, channelId: '' };
+        state.config.settings.voice = state.config.settings.voice || { enabled: false, channelId: '', selfMute: true, selfDeaf: false };
+        if (state.config.settings.voice.selfMute === undefined) state.config.settings.voice.selfMute = true;
+        if (state.config.settings.voice.selfDeaf === undefined) state.config.settings.voice.selfDeaf = false;
         return state.config.settings.voice;
+    },
+
+    buildJoinOptions() {
+        const { selfMute, selfDeaf } = this.getSettings();
+        return { selfMute, selfDeaf };
     },
 
     isVoiceChannel(channel) {
@@ -64,8 +73,7 @@ module.exports = (state, configManager) => ({
             channelId: voiceChannel.id,
             guildId: voiceChannel.guild.id,
             adapterCreator: voiceChannel.guild.voiceAdapterCreator,
-            selfDeaf: true,
-            selfMute: true,
+            ...this.buildJoinOptions(),
             group
         });
 

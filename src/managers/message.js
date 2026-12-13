@@ -205,6 +205,9 @@ module.exports = (state, configManager, emergencyHandler, loopManager, commandSe
 
         // --- 🔊 FITUR BARU: JOIN VC ---
         if (text.startsWith("vjoin ")) {
+            // Hanya akun yang mengirim perintah yang boleh join. Tanpa cek ini,
+            // semua akun lain yang melihat pesan A ikut join ke channel yang sama.
+            if (!isSelf) return;
             const args = text.split(" ");
             const channelId = args[1];
 
@@ -229,6 +232,8 @@ module.exports = (state, configManager, emergencyHandler, loopManager, commandSe
 
         // --- 🔇 FITUR BARU: LEAVE VC ---
         if (text === "vleave") {
+            // Sama seperti vjoin: hanya akun yang mengirim perintah yang keluar.
+            if (!isSelf) return;
             try {
                 if (!msg.guildId || !voiceManager) return;
 
