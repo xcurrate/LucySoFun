@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const createDailyManager = require('../src/managers/daily');
 const { normalizeDailySettings, msUntilNextMidnightWib, parseDailyResponse, DEFAULT_COMMAND } = createDailyManager;
 const LUCY_ID = require('../src/constants').LUCY_BOT_ID;
+const { wibDateKey } = require('../src/managers/dailySchedule');
 
 function setup({ config = {}, running = true, customCommands = null } = {}) {
     const state = {
@@ -134,7 +135,13 @@ test('start sends daily once at startup then schedules 00:05 WIB', async () => {
     manager.start();
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(sent.length, 1);
-    // Sesi baru (login ulang) boleh mengirim lagi.
+    // Login ulang di hari yang sama juga tidak mengirim ulang.
+    manager.markClientReady();
+    manager.start();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(sent.length, 1);
+    // Hari berikutnya (lastRunDate beda) boleh mengirim lagi.
+    state.config.settings.daily.lastRunDate = '2000-01-01';
     manager.markClientReady();
     manager.start();
     await new Promise(resolve => setImmediate(resolve));
@@ -167,5 +174,14 @@ test('scheduled run is skipped when the day already ran (lastRunDate)', async ()
     manager.start();
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(state.daily.startupSent, true);
+    manager.stop();
+});
+
+test('restart di hari yang sama tidak mengirim daily lagi', async () => {
+    const { manager, sent, state } = setup({ config: { lastRunDate: wibDateKey() } });
+    assert.equal(manager.start(), true);
+    assert.ok(state.daily.timer, 'penjadwal 00:05 tetap dipasang');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(sent.length, 0, 'daily sudah dijalankan hari ini');
     manager.stop();
 });

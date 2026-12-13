@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 
 const createCookieManager = require('../src/managers/cookie');
 const { normalizeCookieSettings, buildCookieCommand, DEFAULT_COMMAND } = createCookieManager;
+const { wibDateKey } = require('../src/managers/dailySchedule');
 
 function setup({ config = {}, running = true, customCommands = null } = {}) {
     const state = {
@@ -83,10 +84,16 @@ test('start sends cookie once at startup then schedules 00:05 WIB', async () => 
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(sent.length, 1);
     assert.equal(sent[0].type, 'Cookie');
-    // Start kedua tidak mengirim ulang; sesi baru boleh mengirim lagi.
+    // Start kedua tidak mengirim ulang; login ulang di hari yang sama juga tidak.
     manager.start();
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(sent.length, 1);
+    manager.markClientReady();
+    manager.start();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(sent.length, 1);
+    // Hari berikutnya boleh mengirim lagi.
+    state.config.settings.cookie.lastRunDate = '2000-01-01';
     manager.markClientReady();
     manager.start();
     await new Promise(resolve => setImmediate(resolve));
@@ -100,4 +107,13 @@ test('start is a no-op when disabled, not running, or channel unknown', () => {
     assert.equal(setup({ config: { enabled: false } }).manager.start(), false);
     assert.equal(setup({ running: false }).manager.start(), false);
     assert.equal(setup({ customCommands: [] }).manager.start(), false);
+});
+
+test('restart di hari yang sama tidak mengirim cookie lagi', async () => {
+    const { manager, sent, state } = setup({ config: { lastRunDate: wibDateKey() } });
+    assert.equal(manager.start(), true);
+    assert.ok(state.cookie.timer, 'penjadwal 00:05 tetap dipasang');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(sent.length, 0, 'cookie sudah dijalankan hari ini');
+    manager.stop();
 });

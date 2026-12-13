@@ -109,8 +109,13 @@ module.exports = function createCookieManager(state, configManager, commandSende
 
             if (!state.cookie.startupSent) {
                 state.cookie.startupSent = true;
-                log.info(prefix() + 'Rutinitas startup: mengirim cookie ke channel ' + channelId + '.');
-                runCookie({ reason: 'startup' }).catch(error => log.error(prefix() + 'Aksi cookie startup gagal: ' + (error.message || error)));
+                if (cfg.lastRunDate === wibDateKey()) {
+                    // Sudah dijalankan hari ini (mis. bot restart di hari yang sama).
+                    log.info(prefix() + `Rutinitas startup dilewati: cookie sudah dijalankan hari ini (${cfg.lastRunDate}).`);
+                } else {
+                    log.info(prefix() + 'Rutinitas startup: mengirim cookie ke channel ' + channelId + '.');
+                    runCookie({ reason: 'startup' }).catch(error => log.error(prefix() + 'Aksi cookie startup gagal: ' + (error.message || error)));
+                }
             }
             scheduleNext();
             return true;
