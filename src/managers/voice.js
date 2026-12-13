@@ -78,6 +78,7 @@ module.exports = (state, configManager) => ({
         });
 
         state.lastVoiceChannelId = voiceChannel.id;
+        state.lastVoiceGuildId = voiceChannel.guild.id;
 
         if (persist) {
             const voiceConfig = this.ensureConfig();
@@ -107,7 +108,29 @@ module.exports = (state, configManager) => ({
         const connection = getVoiceConnection(guildId, state.accountId || 'default');
         if (!connection) return false;
         connection.destroy();
+        state.lastVoiceChannelId = null;
+        state.lastVoiceGuildId = null;
         return true;
+    },
+
+    // vleave bisa dikirim dari DM / guild lain. Cari koneksi grup akun ini di
+    // guild terakhir yang dipakai, lalu di semua guild yang di-cache.
+    leaveCurrent() {
+        const group = state.accountId || 'default';
+        const guildIds = [];
+        if (state.lastVoiceGuildId) guildIds.push(state.lastVoiceGuildId);
+        const guilds = state.client?.guilds?.cache;
+        if (guilds) guilds.forEach(guild => { if (!guildIds.includes(guild.id)) guildIds.push(guild.id); });
+        for (const guildId of guildIds) {
+            const connection = getVoiceConnection(guildId, group);
+            if (connection) {
+                connection.destroy();
+                state.lastVoiceChannelId = null;
+                state.lastVoiceGuildId = null;
+                return true;
+            }
+        }
+        return false;
     },
 
     leaveAllCachedGuilds() {

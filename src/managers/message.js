@@ -235,10 +235,16 @@ module.exports = (state, configManager, emergencyHandler, loopManager, commandSe
             // Sama seperti vjoin: hanya akun yang mengirim perintah yang keluar.
             if (!isSelf) return;
             try {
-                if (!msg.guildId || !voiceManager) return;
+                if (!voiceManager) return;
 
-                if (voiceManager.leave(msg.guildId)) {
-                    log.info(`${accountPrefix(state)}🔇 Keluar dari VC di server ${msg.guild?.name || msg.guildId}`);
+                // Jangan syaratkan msg.guildId: vleave bisa dikirim dari DM atau
+                // guild lain. leaveCurrent() mencari koneksi akun ini.
+                const left = typeof voiceManager.leaveCurrent === 'function'
+                    ? voiceManager.leaveCurrent()
+                    : (msg.guildId ? voiceManager.leave(msg.guildId) : false);
+
+                if (left) {
+                    log.info(`${accountPrefix(state)}🔇 Keluar dari VC (${msg.guild?.name || msg.guildId || 'DM'})`);
                     msg.react("👋").catch(()=>{});
                 } else {
                     msg.react("❓").catch(()=>{});

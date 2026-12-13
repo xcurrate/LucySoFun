@@ -50,3 +50,26 @@ test('vleave hanya diproses oleh akun yang mengirim perintah', async () => {
     await handler.handleControlCommands(msg('vleave', 'other-account'));
     assert.deepEqual(left, ['guild-1']);
 });
+
+test('vleave dari DM/guild lain memakai leaveCurrent (tidak butuh guildId)', async () => {
+    const calls = [];
+    const voiceManager = {
+        join: async () => true,
+        leaveCurrent: () => { calls.push('current'); return true; }
+    };
+    const state = { client: { user: { id: 'self-id' } }, config: { botStatus: {}, settings: {} } };
+    const configManager = {
+        getLucyControlCommands: () => ({ startCmd: 'lucy start', pauseCmd: 'lucy pause', allowIds: [] }),
+        save: () => {}
+    };
+    const handler = createMessageHandler(
+        state, configManager, null, null, {}, voiceManager,
+        null, null, null, null, null, null, null, null
+    );
+
+    await handler.handleControlCommands({ content: 'vleave', author: { id: 'self-id' }, guildId: null, react: async () => {} });
+    assert.deepEqual(calls, ['current']);
+
+    await handler.handleControlCommands({ content: 'vleave', author: { id: 'other-account' }, guildId: null, react: async () => {} });
+    assert.deepEqual(calls, ['current']);
+});
