@@ -221,6 +221,7 @@ module.exports = (state, configManager, commandSender) => ({
         state.adventureProcessing = false;
         state.adventureActive = false;
         state.adventureLastClick = null;
+        state.adventurePendingMsg = null;
     },
 
     cancelEncounterTimer() {
@@ -338,7 +339,15 @@ module.exports = (state, configManager, commandSender) => ({
     },
 
     async handle(msg) {
-        if (!this.matchesTarget(msg) || state.adventurePaused || state.adventureProcessing || state.rest?.active) {
+        if (!this.matchesTarget(msg) || state.adventurePaused || state.rest?.active) {
+            return false;
+        }
+
+        // Jangan buang update yang datang saat masih memproses klik sebelumnya
+        // (mis. update "Eksplor Lagi" setelah klik Kabur). Simpan yang terbaru
+        // dan proses setelah handle saat ini selesai.
+        if (state.adventureProcessing) {
+            state.adventurePendingMsg = msg;
             return false;
         }
 
@@ -455,6 +464,13 @@ module.exports = (state, configManager, commandSender) => ({
             return false;
         } finally {
             state.adventureProcessing = false;
+            const pending = state.adventurePendingMsg;
+            state.adventurePendingMsg = null;
+            if (pending) {
+                setImmediate(() => {
+                    this.handle(pending).catch(error => log.error(`${accountPrefix(state)}Handle Adventure (pending) Error: ${error.message}`));
+                });
+            }
         }
     }
 });

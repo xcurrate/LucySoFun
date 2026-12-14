@@ -288,3 +288,40 @@ test('Auto Adventure menunggu reset lalu mulai otomatis bila langkah habis', asy
     assert.ok(sent.some(args => args[0] === 'ladv'), 'harus mulai lagi setelah reset');
     manager.stop();
 });
+
+test('update Eksplor Lagi yang datang saat klik Kabur tetap diproses', async () => {
+    const { manager } = createManager();
+    const clicks = [];
+    let releaseFlee;
+    const encounter = targetMessage({
+        id: 'enc-1',
+        components: [{ components: [
+            { custom_id: 'adv:fight|e', label: 'Bertarung', disabled: false },
+            { custom_id: 'adv:flee|e', label: 'Kabur', disabled: false }
+        ] }],
+        clickButton: async id => {
+            clicks.push(id);
+            if (id.startsWith('adv:fight')) {
+                return { content: '🚫 | Lawan sudah pindah lokasi atau pergi!' };
+            }
+            return new Promise(resolve => { releaseFlee = resolve; });
+        }
+    });
+
+    const encounterHandle = manager.handle(encounter);
+    await new Promise(resolve => setTimeout(resolve, 5));
+
+    const exploreUpdate = targetMessage({
+        id: 'enc-1',
+        components: [{ components: [{ custom_id: 'adv:explore|e', disabled: false }] }],
+        clickButton: async id => clicks.push(id)
+    });
+    await manager.handle(exploreUpdate); // harus di-queue, bukan dibuang
+
+    releaseFlee({ content: '' });
+    await encounterHandle;
+    await new Promise(resolve => setTimeout(resolve, 20));
+
+    assert.deepEqual(clicks, ['adv:fight|e', 'adv:flee|e', 'adv:explore|e']);
+    manager.stop();
+});
