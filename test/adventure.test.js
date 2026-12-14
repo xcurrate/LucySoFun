@@ -325,3 +325,20 @@ test('update Eksplor Lagi yang datang saat klik Kabur tetap diproses', async () 
     assert.deepEqual(clicks, ['adv:fight|e', 'adv:flee|e', 'adv:explore|e']);
     manager.stop();
 });
+
+test('hasil battle tanpa teks Sylvaris tetap klik Lokasi', async () => {
+    const { manager } = createManager();
+    const clicks = [];
+    const handled = await manager.handle(targetMessage({
+        content: '## pa bertarung!\nPertarungan terlalu panjang! Seri!',
+        components: [{ components: [
+            { custom_id: 'adv:hub|res', label: 'Lokasi', disabled: false },
+            { custom_id: 'adv:map|res', label: 'Peta', disabled: false }
+        ] }],
+        clickButton: async id => clicks.push(id)
+    }));
+
+    assert.equal(handled, true);
+    assert.deepEqual(clicks, ['adv:hub|res']);
+    manager.stop();
+});

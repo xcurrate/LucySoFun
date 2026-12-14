@@ -377,8 +377,11 @@ module.exports = (state, configManager, commandSender) => ({
                 return true;
             }
 
-            // Sylvaris terdeteksi dari teks komponen
-            if (!text.includes('Sylvaris')) {
+            // Hasil battle/encounter kadang tidak memuat teks "Sylvaris"
+            // (mis. header "## pa bertarung!"). Anggap pesan dengan tombol
+            // adv:* sebagai pesan Adventure yang perlu diproses.
+            const hasAdventureButton = !!this.findButtonByPrefix(msg.components, 'adv:');
+            if (!text.includes('Sylvaris') && !hasAdventureButton) {
                 return false;
             }
 
