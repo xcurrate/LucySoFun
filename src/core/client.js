@@ -3,8 +3,22 @@ const log = require('../../logger');
 const { accountPrefix } = require('../utils');
 const statsService = require('../services/stats');
 
+const WATCHDOG_MS = 60_000;
+const STALE_MS = 120_000;
+const RETRY_MS = 300_000;
+
+// True bila client perlu di-login ulang (belum ada / tidak ready terlalu lama).
+const shouldReconnect = (state, now = Date.now()) => {
+    if (state.clientDeleted) return false;
+    if (now < (state.clientNextReconnectAt || 0)) return false;
+    if (state.client?.isReady?.() === true) return false;
+    const lastOk = state.clientReadyAt || state.clientCreatedAt || 0;
+    return !state.client || now - lastOk >= STALE_MS;
+};
+
 module.exports = (state, configManager, messageHandler, voiceManager, huntbot2Manager, dailyManager, cookieManager, blackjackManager) => ({
     initialize() {
+        state.clientDeleted = false;
         if (state.client) {
             log.warn(`${accountPrefix(state)}🔄 Merestart sesi Discord...`);
             try {
@@ -14,8 +28,11 @@ module.exports = (state, configManager, messageHandler, voiceManager, huntbot2Ma
         }
 
         state.client = new Client({ checkUpdate: false });
+        state.clientCreatedAt = Date.now();
+        state.clientReadyAt = 0;
 
         state.client.on('ready', () => {
+            state.clientReadyAt = Date.now();
             state.accountUsername = state.client.user.tag || state.client.user.username || '';
             log.success(`${accountPrefix(state)}✅ Login Sukses: ${state.client.user.tag}`);
 
@@ -55,10 +72,45 @@ module.exports = (state, configManager, messageHandler, voiceManager, huntbot2Ma
 
         if (state.activeToken && state.activeToken.length > 20) {
             state.client.login(state.activeToken).catch(e => {
+                state.clientNextReconnectAt = Date.now() + RETRY_MS;
                 log.error(`${accountPrefix(state)}❌ Token Invalid / Login Gagal: ${e.message}`);
             });
         } else {
             log.error(`${accountPrefix(state)}❌ Tidak ada token yang valid di config!`);
         }
+
+        this.startWatchdog();
+    },
+
+    // Watchdog: kalau sesi Discord mati (mis. setelah pause lama) dan tidak
+    // reconnect sendiri, login ulang supaya `lucy start` dari Discord tetap
+    // bisa diterima. Berjalan juga saat akun paused.
+    startWatchdog() {
+        if (state.clientWatchdog) return;
+        state.clientWatchdog = setInterval(() => {
+            if (state.clientDeleted) return;
+            if (!shouldReconnect(state)) return;
+            log.warn(`${accountPrefix(state)}🔄 Sesi Discord tidak ready; login ulang otomatis...`);
+            state.clientNextReconnectAt = Date.now() + RETRY_MS;
+            try {
+                this.initialize();
+            } catch (error) {
+                log.error(`${accountPrefix(state)}❌ Login ulang otomatis gagal: ${error.message}`);
+            }
+        }, WATCHDOG_MS);
+        if (typeof state.clientWatchdog.unref === 'function') state.clientWatchdog.unref();
+    },
+
+    // Hentikan watchdog + client (dipakai saat logout/hapus profil).
+    stop() {
+        state.clientDeleted = true;
+        if (state.clientWatchdog) clearInterval(state.clientWatchdog);
+        state.clientWatchdog = null;
+        if (state.client) {
+            try { state.client.destroy(); } catch (e) { }
+            state.client = null;
+        }
     }
 });
+
+module.exports.shouldReconnect = shouldReconnect;

@@ -507,7 +507,9 @@ module.exports = function createAccountRuntime({ config, filePath, sharedStats }
             boss2Manager.stop();
             gemsManager.stop();
             adventureManager.stop();
-            if (state.client) {
+            if (typeof clientManager.stop === 'function') {
+                clientManager.stop();
+            } else if (state.client) {
                 try { state.client.destroy(); } catch (error) { log.warn(`${accountPrefix(state)}Gagal destroy client: ${error.message}`); }
                 state.client = null;
             }
