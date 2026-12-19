@@ -16,6 +16,40 @@ const shouldReconnect = (state, now = Date.now()) => {
     return !state.client || now - lastOk >= STALE_MS;
 };
 
+// Jangan pernah log token mentah.
+const maskToken = (token) => {
+    const value = String(token || '');
+    return value ? `len=${value.length}` : 'kosong';
+};
+
+const classifyLoginError = (error = {}) => {
+    const status = Number(error.status) || 0;
+    if (status === 401) return 'token invalid/expired (401)';
+    if (status === 403) return 'forbidden (403)';
+    if (status === 429) return 'rate limited (429)';
+    if (status >= 500) return `Discord server error (${status})`;
+    if (['ENOTFOUND', 'ECONNREFUSED', 'ETIMEDOUT', 'EAI_AGAIN', 'ECONNRESET'].includes(error.code)) {
+        return `network (${error.code})`;
+    }
+    return 'unknown';
+};
+
+const describeDiscordError = (error) => {
+    if (!error) return '(tanpa error)';
+    const parts = [];
+    if (error.name) parts.push(`name=${error.name}`);
+    if (error.code !== undefined) parts.push(`code=${error.code}`);
+    if (error.status !== undefined) parts.push(`status=${error.status}`);
+    if (error.method) parts.push(`method=${error.method}`);
+    if (error.path) parts.push(`path=${error.path}`);
+    parts.push(`message=${error.message || String(error)}`);
+    if (error.body) {
+        try { parts.push(`body=${JSON.stringify(error.body).slice(0, 300)}`); } catch { }
+    }
+    parts.push(`hint=${classifyLoginError(error)}`);
+    return parts.join(' | ');
+};
+
 module.exports = (state, configManager, messageHandler, voiceManager, huntbot2Manager, dailyManager, cookieManager, blackjackManager) => ({
     initialize() {
         state.clientDeleted = false;
@@ -73,10 +107,10 @@ module.exports = (state, configManager, messageHandler, voiceManager, huntbot2Ma
         if (state.activeToken && state.activeToken.length > 20) {
             state.client.login(state.activeToken).catch(e => {
                 state.clientNextReconnectAt = Date.now() + RETRY_MS;
-                log.error(`${accountPrefix(state)}❌ Token Invalid / Login Gagal: ${e.message}`);
+                log.error(`${accountPrefix(state)}❌ Login gagal: ${describeDiscordError(e)} | token=${maskToken(state.activeToken)} | accountId=${state.accountId || '-'}`);
             });
         } else {
-            log.error(`${accountPrefix(state)}❌ Tidak ada token yang valid di config!`);
+            log.error(`${accountPrefix(state)}❌ Tidak ada token yang valid di config! token=${maskToken(state.activeToken)} | accountId=${state.accountId || '-'}`);
         }
 
         this.startWatchdog();
@@ -114,3 +148,6 @@ module.exports = (state, configManager, messageHandler, voiceManager, huntbot2Ma
 });
 
 module.exports.shouldReconnect = shouldReconnect;
+module.exports.maskToken = maskToken;
+module.exports.classifyLoginError = classifyLoginError;
+module.exports.describeDiscordError = describeDiscordError;

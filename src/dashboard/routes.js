@@ -239,11 +239,27 @@ function createDashboardRoutes({ configManager, fileService, profileManager, pro
                     parsedData.global_name,
                     parsedData.avatar
                 );
+            } else {
+                console.warn('[PROFILE] Respons Discord tidak lengkap:', JSON.stringify({
+                    hasId: !!parsedData?.id,
+                    hasUsername: !!parsedData?.username,
+                    keys: parsedData && typeof parsedData === 'object' ? Object.keys(parsedData).slice(0, 10) : []
+                }));
             }
             res.json(parsedData);
         } catch (error) {
-            console.error('API Profile Error:', error.message);
-            res.status(500).json({ error: error.message });
+            const status = Number(error.status) || 0;
+            const hint = discordProfileService.hintForStatus(status, error);
+            const diagnostic = {
+                status: status || undefined,
+                code: error.code,
+                message: error.message,
+                retryAfter: error.retryAfter,
+                token: error.token,
+                hint
+            };
+            console.error('[PROFILE] Gagal mengambil data akun:', JSON.stringify(diagnostic));
+            res.status(500).json({ error: error.message, ...diagnostic });
         }
     });
 

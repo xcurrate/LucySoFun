@@ -25,6 +25,14 @@ const writeJson = (filePath, value) => {
 
 const getAccountIdFromToken = createAccountRuntime.getAccountIdFromToken;
 
+// Log sekali per masalah profil (reconcile berjalan tiap 2s).
+const warnedProfileIssues = new Set();
+const warnProfileOnce = (key, message) => {
+    if (warnedProfileIssues.has(key)) return;
+    warnedProfileIssues.add(key);
+    log.warn(message);
+};
+
 module.exports = function createMultiAccountManager({ rootState, baseDir = resolveBaseDir(), configManager }) {
     const configPath = path.join(baseDir, 'config.json');
     const profilesDir = path.join(baseDir, 'profiles');
@@ -46,9 +54,24 @@ module.exports = function createMultiAccountManager({ rootState, baseDir = resol
         const configsById = new Map();
 
         const addConfig = (config, filePath) => {
-            if (!config?.token || String(config.token).length <= 20) return;
-            const accountId = getAccountIdFromToken(config.token);
-            if (configsById.has(accountId)) return;
+            const fileLabel = path.basename(filePath);
+            const token = String(config?.token || '').trim();
+            if (!token) {
+                warnProfileOnce(`${filePath}:empty`, `[account] ⚠️ Profil dilewati (${fileLabel}): token kosong.`);
+                return;
+            }
+            if (token.length <= 20) {
+                warnProfileOnce(`${filePath}:short:${token.length}`, `[account] ⚠️ Profil dilewati (${fileLabel}): token terlalu pendek (len=${token.length}).`);
+                return;
+            }
+            const accountId = getAccountIdFromToken(token);
+            if (accountId === 'default') {
+                warnProfileOnce(`${filePath}:invalid:${token.length}`, `[account] ⚠️ Token tidak valid (${fileLabel}, tokenLen=${token.length}); tidak ada user ID.`);
+            }
+            if (configsById.has(accountId)) {
+                warnProfileOnce(`${filePath}:dup:${accountId}`, `[account] ⚠️ Duplikat accountId ${accountId}; ${fileLabel} dilewati.`);
+                return;
+            }
             const profileStatus = config.botStatus || { running: false, paused: true };
             configsById.set(accountId, {
                 accountId,

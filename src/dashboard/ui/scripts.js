@@ -248,7 +248,7 @@ function getLogRefreshScript(profileOptions = [], viewingProfileId = '', isContr
                             if (nameEl) nameEl.textContent = name;
                             if (metaEl) metaEl.textContent = \`@\${data.username} · ID \${data.id}\`;
                         } else if (metaEl) {
-                            metaEl.textContent = 'Gagal memuat data akun. (Cek token)';
+                            metaEl.textContent = data.hint || data.error || 'Gagal memuat data akun. (Cek token)';
                         }
                     } catch (err) {
                         if (metaEl) metaEl.textContent = 'Koneksi ke Discord API gagal.';
