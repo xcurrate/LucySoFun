@@ -175,3 +175,73 @@ test('pair lb/lh (Other Command 4/5) berjalan berurutan di antrian aksi Lucy, ta
         restore();
     }
 });
+
+test('nama in-game di Gems -> Account Name membatalkan timeout', async () => {
+    const ctx = createSender();
+    const { state, sender, restore } = ctx;
+    state.config.settings = { gems: { accountName: 'neo' } };
+    try {
+        await sender.send('!minta', 'Other Command 1', 'c1');
+        assert.ok(state.lucyResponseTimeout, 'timeout armed');
+
+        ctx.emit(ctx.lucyMsg({ content: '**🌱 | neo**, hunt diperkuat oleh ...' }));
+        await wait(20);
+        assert.equal(state.lucyResponseTimeout, null, 'nama in-game membatalkan timeout');
+    } finally {
+        if (state.lucyResponseTimeout) clearTimeout(state.lucyResponseTimeout);
+        restore();
+    }
+});
+
+test('nickname server dari members.me membatalkan timeout', async () => {
+    const ctx = createSender();
+    const { state, sender, restore } = ctx;
+    try {
+        await sender.send('!minta', 'Other Command 1', 'c1');
+
+        ctx.emit(ctx.lucyMsg({
+            content: '**🌱 | neo**, hunt diperkuat oleh ...',
+            guild: { members: { me: { displayName: 'neo' } } }
+        }));
+        await wait(20);
+        assert.equal(state.lucyResponseTimeout, null);
+    } finally {
+        if (state.lucyResponseTimeout) clearTimeout(state.lucyResponseTimeout);
+        restore();
+    }
+});
+
+test('fetch member fallback membatalkan timeout saat nickname belum cache', async () => {
+    const ctx = createSender();
+    const { state, sender, restore } = ctx;
+    try {
+        await sender.send('!minta', 'Other Command 1', 'c1');
+
+        ctx.emit(ctx.lucyMsg({
+            content: '**🌱 | neo**, hunt diperkuat oleh ...',
+            guild: { members: { fetch: async () => ({ displayName: 'neo' }) } }
+        }));
+        await wait(30);
+        assert.equal(state.lucyResponseTimeout, null);
+        assert.equal(state.ownServerDisplayName, 'neo');
+    } finally {
+        if (state.lucyResponseTimeout) clearTimeout(state.lucyResponseTimeout);
+        restore();
+    }
+});
+
+test('global display name membatalkan timeout', async () => {
+    const ctx = createSender();
+    const { state, sender, restore } = ctx;
+    state.client.user.globalName = 'neo';
+    try {
+        await sender.send('!minta', 'Other Command 1', 'c1');
+
+        ctx.emit(ctx.lucyMsg({ content: '**🌱 | neo**, hunt diperkuat oleh ...' }));
+        await wait(20);
+        assert.equal(state.lucyResponseTimeout, null);
+    } finally {
+        if (state.lucyResponseTimeout) clearTimeout(state.lucyResponseTimeout);
+        restore();
+    }
+});

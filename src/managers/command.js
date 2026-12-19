@@ -193,7 +193,23 @@ module.exports = (state, emergencyHandler) => ({
 
                 const text = this.messageTextOf(msg);
                 const matchesOwnUsername = this.getOwnServerUsername(msg).some(username => text.includes(username));
-                if (matchesOwnUsername) this.clearLucyResponseTimeout();
+                if (matchesOwnUsername) {
+                    this.clearLucyResponseTimeout();
+                    return;
+                }
+                // Fallback: nickname server bisa belum ter-cache di members.me.
+                // Fetch member sendiri lalu cocokkan displayName-nya.
+                const selfId = state.client?.user?.id;
+                if (selfId && msg.guild?.members?.fetch) {
+                    msg.guild.members.fetch(selfId)
+                        .then(member => {
+                            const name = String(member?.displayName || '').trim();
+                            if (!name) return;
+                            state.ownServerDisplayName = name;
+                            if (this.messageTextOf(msg).includes(name.toLowerCase())) this.clearLucyResponseTimeout();
+                        })
+                        .catch(() => {});
+                }
             };
             state.client.on('messageCreate', state.lucyMessageTimeoutListener);
             state.lucyMessageTimeoutClient = state.client;
@@ -228,10 +244,14 @@ module.exports = (state, emergencyHandler) => ({
     },
 
     getOwnServerUsername(msg) {
-        const memberName = msg.guild?.members?.me?.displayName;
-        const username = state.client?.user?.username;
-        const tag = state.client?.user?.tag;
-        return [memberName, username, tag, state.accountUsername]
+        const me = msg.guild?.members?.me
+            || msg.guild?.members?.cache?.get(state.client?.user?.id);
+        const memberName = me?.displayName || me?.nickname;
+        const user = state.client?.user;
+        // Nama in-game (mis. "neo") bisa diisi di Gems -> Account Name.
+        const configuredName = state.config?.settings?.gems?.accountName
+            || state.config?.settings?.accountName;
+        return [memberName, state.ownServerDisplayName, user?.globalName, user?.displayName, user?.username, user?.tag, state.accountUsername, configuredName]
             .map(value => String(value || '').trim().toLowerCase())
             .filter(Boolean);
     }
