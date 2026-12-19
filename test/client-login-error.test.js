@@ -14,6 +14,11 @@ test('classifyLoginError mengenali 401/429/5xx/network', () => {
     assert.match(classifyLoginError({ code: 'ENOTFOUND' }), /network \(ENOTFOUND\)/i);
 });
 
+test('classifyLoginError mengenali TOKEN_INVALID dari library selfbot', () => {
+    assert.match(classifyLoginError({ code: 'TOKEN_INVALID', message: 'An invalid token was provided.' }), /regenerate the token/i);
+    assert.match(classifyLoginError({ code: 40001, message: 'Unauthorized' }), /token invalid\/expired/i);
+});
+
 test('describeDiscordError memuat detail diagnostik', () => {
     const text = describeDiscordError({
         name: 'DiscordAPIError',

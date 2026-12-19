@@ -24,12 +24,22 @@ const maskToken = (token) => {
 
 const classifyLoginError = (error = {}) => {
     const status = Number(error.status) || 0;
-    if (status === 401) return 'token invalid/expired (401)';
+    const code = String(error.code || '').toUpperCase();
+    const message = String(error.message || '').toLowerCase();
+    if (
+        status === 401 ||
+        code === 'TOKEN_INVALID' ||
+        code === '40001' ||
+        message.includes('invalid token') ||
+        message.includes('unauthorized')
+    ) {
+        return 'token invalid/expired — regenerate the token';
+    }
     if (status === 403) return 'forbidden (403)';
     if (status === 429) return 'rate limited (429)';
     if (status >= 500) return `Discord server error (${status})`;
-    if (['ENOTFOUND', 'ECONNREFUSED', 'ETIMEDOUT', 'EAI_AGAIN', 'ECONNRESET'].includes(error.code)) {
-        return `network (${error.code})`;
+    if (['ENOTFOUND', 'ECONNREFUSED', 'ETIMEDOUT', 'EAI_AGAIN', 'ECONNRESET'].includes(code)) {
+        return `network (${code})`;
     }
     return 'unknown';
 };
