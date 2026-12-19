@@ -147,26 +147,30 @@ function render() {
     console.log(logBuffer.join('\n'));
 }
 
-function filterEntries(options = {}) {
+function filterLogEntries(sourceEntries, options = {}) {
     const accountId = options.accountId ? String(options.accountId).trim() : '';
     const globalOnly = options.globalOnly === true;
     const limit = Number.isFinite(Number(options.limit)) && Number(options.limit) > 0
         ? Number(options.limit)
         : INTERNAL_MAX_LINES;
 
-    let filtered = entries;
+    let filtered = sourceEntries;
     if (accountId) {
-        const accountPrefix = `[account:${accountId}]`;
-        filtered = entries.filter(entry =>
-            entry.accountIds.includes(accountId) ||
-            entry.rawPlainLine?.includes(accountPrefix) ||
-            entry.rawPlainLine?.includes(accountId)
+        // HANYA cocokkan prefix [account:<id>] milik baris itu. Jangan cocokkan
+        // ID di seluruh teks: command seperti `lcurse <id>` akan membuat log
+        // akun lain ikut bocor ke tampilan akun target.
+        filtered = sourceEntries.filter(entry =>
+            Array.isArray(entry.accountIds) && entry.accountIds.includes(accountId)
         );
     } else if (globalOnly) {
-        filtered = entries.filter(entry => entry.important);
+        filtered = sourceEntries.filter(entry => entry.important);
     }
 
     return filtered.slice(-limit);
+}
+
+function filterEntries(options = {}) {
+    return filterLogEntries(entries, options);
 }
 
 // --- LOGGING CORE ---
@@ -202,6 +206,7 @@ module.exports = {
     error: (msg) => write('[ERR]', chalk.red('[ERR]'), msg),
     success: (msg) => write('[OK]', chalk.green('[OK]'), msg),
     getRecent: (options = {}) => filterEntries(options).map(entry => entry.plainLine),
+    filterLogEntries,
     // Log file per akun (.txt) untuk ditelusuri/diunduh dari dashboard.
     getAccountLog: (accountId, limit) => readAccountLog(accountId, limit),
     getLogFilePath,
